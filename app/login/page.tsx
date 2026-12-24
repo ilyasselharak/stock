@@ -5,6 +5,14 @@ import { signIn } from 'next-auth/react'
 import { useRouter } from 'next/navigation'
 import { Spinner } from '@/components/ui'
 
+// Where to go after the login. Only pages of this site: anything else goes to the dashboard.
+function destination() {
+  const url = new URLSearchParams(window.location.search).get('callbackUrl')
+  if (!url || !URL.canParse(url, window.location.origin)) return '/dashboard'
+  const target = new URL(url, window.location.origin)
+  return target.origin === window.location.origin ? target.href : '/dashboard'
+}
+
 export default function LoginPage() {
   const router = useRouter()
   const [email, setEmail] = useState('')
@@ -26,7 +34,7 @@ export default function LoginPage() {
       setError('Email ou mot de passe invalide')
       return
     }
-    router.push('/dashboard')
+    router.push(destination())
     router.refresh()
   }
 

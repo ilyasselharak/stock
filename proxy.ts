@@ -2,14 +2,16 @@ import { NextResponse, type NextRequest } from 'next/server'
 
 // /api/stock/sync checks its own auth (admin session or CRON_SECRET) so the scheduler can reach it
 // /api/public/* checks its own auth (STOCK_SHARE_KEY) so other apps can read stock levels
-const publicPaths = ['/login', '/api/auth', '/api/stock/sync', '/api/public/']
+// /api/mcp and /api/oauth/* check their own tokens; /oauth/authorize redirects to the login itself
+// (keeping the request to come back to); /.well-known/oauth-* is public discovery metadata
+const publicPaths = ['/login', '/api/auth', '/api/stock/sync', '/api/public/', '/api/oauth/', '/oauth/authorize', '/.well-known/oauth-']
 
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl
   const sessionToken = request.cookies.get('next-auth.session-token')
     || request.cookies.get('__Secure-next-auth.session-token')
 
-  const isPublic = publicPaths.some((p) => pathname.startsWith(p))
+  const isPublic = pathname === '/api/mcp' || publicPaths.some((p) => pathname.startsWith(p))
   const isApi = pathname.startsWith('/api')
 
   // Public routes (login + auth endpoints) pass through

@@ -154,7 +154,226 @@ model StockMovement {
   // Set by /api/public/stock-holds: the external order these units belong to
   // (e.g. "ed-sale-<id>" for an ElectroDarna seller order).
   reference String?
+  // Stock of `location` before and after the movement. Only set on movements recorded
+  // through lib/stock-service.ts and the AI integration; null on older movements.
+  previousQuantity Int?
+  newQuantity      Int?
   date      DateTime        @default(now())
   userId    String?          @db.ObjectId
   user      User?            @relation(fields: [userId], references: [id])
+}
+
+// ---------------------------------------------------------------------------
+// Suppliers and purchase invoices (created through the AI integration, lib/mcp)
+//
+// Several ids below are derived from the content (see lib/mcp/ids.ts) so that MongoDB's
+// built-in uniqueness of _id prevents duplicates even if no other index was created.
+// ---------------------------------------------------------------------------
+
+model Supplier {
+  // Derived from the normalized name: the same supplier can't be created twice.
+  id        String   @id @map("_id") @db.ObjectId
+  name      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  invoices PurchaseInvoice[]
+}
+
+model PurchaseInvoice {
+  // Derived from supplier + normalized invoice number: an invoice can't be booked twice.
+  id                String        @id @map("_id") @db.ObjectId
+  supplierId        String        @db.ObjectId
+  supplier          Supplier      @relation(fields: [supplierId], references: [id])
+  invoiceNumber     String
+  invoiceDate       DateTime
+  currency          String        @default("MAD")
+  totalHT           Float
+  totalTVA          Float
+  totalTTC          Float
+  discount          Float         @default(0)
+  additionalCharges Float         @default(0)
+  // Where the goods were received.
+  location          StockLocation
+  notes             String?
+  documentId        String?       @db.ObjectId
+  previewId         String
+  userId            String        @db.ObjectId
+  createdAt         DateTime      @default(now())
+
+  items PurchaseInvoiceItem[]
+
+  @@index([supplierId, invoiceDate])
+  @@index([invoiceDate])
+}
+
+// productId is a plain id, not a relation: deleting a product keeps its purchase history.
+model PurchaseInvoiceItem {
+  id                String          @id @default(auto()) @map("_id") @db.ObjectId
+  invoiceId         String          @db.ObjectId
+  invoice           PurchaseInvoice @relation(fields: [invoiceId], references: [id])
+  productId         String          @db.ObjectId
+  productName       String
+  // As printed on the invoice.
+  description       String
+  supplierReference String?
+  barcode           String?
+  quantity          Int
+  unitPrice         Float
+  discount          Float           @default(0)
+  tvaRate           Float?
+  totalHT           Float
+  totalTTC          Float
+  unitCostHT        Float
+  unitCostTTC       Float
+  // Product.basePrice before and after this invoice.
+  previousBasePrice Float
+  newBasePrice      Float
+
+  @@index([invoiceId])
+  @@index([productId])
+}
+
+// Original invoice files. The file itself is a private ("authenticated") Cloudinary asset.
+model PurchaseDocument {
+  id           String   @id @default(auto()) @map("_id") @db.ObjectId
+  publicId     String
+  resourceType String
+  format       String?
+  mimeType     String
+  fileName     String
+  size         Int
+  sha256       String
+  userId       String   @db.ObjectId
+  createdAt    DateTime @default(now())
+}
+
+// ---------------------------------------------------------------------------
+// AI integration (MCP server): settings, permissions, OAuth, previews, audit
+// ---------------------------------------------------------------------------
+
+// Single document, id "default". Missing = integration disabled.
+model McpSettings {
+  id                       String   @id @map("_id")
+  enabled                  Boolean  @default(false)
+  // Writes also need an admin's approval in the dashboard before they can be confirmed.
+  requireDashboardApproval Boolean  @default(false)
+  // How a purchase changes Product.basePrice: LAST_PRICE | WEIGHTED_AVERAGE | NONE
+  costMethod               String   @default("LAST_PRICE")
+  // Which unit cost is stored in basePrice: TTC | HT
+  costBasis                String   @default("TTC")
+  // A purchase price moving more than this (%) must be acknowledged.
+  priceAlertPercent        Float    @default(20)
+  updatedAt                DateTime @updatedAt
+}
+
+// Users an admin allowed to connect an AI assistant, and what it may do for them.
+model McpUserAccess {
+  // The user's id.
+  id        String   @id @map("_id") @db.ObjectId
+  scopes    String[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model McpOAuthClient {
+  // client_id: an https metadata document URL (CIMD) or a generated id (DCR).
+  id           String   @id @map("_id")
+  name         String
+  kind         String
+  redirectUris String[]
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+// One authorization given by one user to one application.
+model McpGrant {
+  id         String    @id @default(auto()) @map("_id") @db.ObjectId
+  userId     String    @db.ObjectId
+  clientId   String
+  clientName String
+  scopes     String[]
+  createdAt  DateTime  @default(now())
+  lastUsedAt DateTime?
+  revokedAt  DateTime?
+
+  @@index([userId])
+}
+
+model McpAuthCode {
+  // SHA-256 of the code.
+  id            String    @id @map("_id")
+  grantId       String    @db.ObjectId
+  clientId      String
+  redirectUri   String
+  codeChallenge String
+  resource      String
+  expiresAt     DateTime
+  usedAt        DateTime?
+}
+
+model McpToken {
+  // SHA-256 of the token; the token itself is never stored.
+  id        String    @id @map("_id")
+  grantId   String    @db.ObjectId
+  kind      String
+  resource  String
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([grantId])
+}
+
+// A prepared write waiting for confirmation. Nothing is changed until it is confirmed.
+model McpPreview {
+  id           String    @id @map("_id")
+  // PURCHASE_INVOICE | STOCK_ADJUSTMENT | WAREHOUSE_TRANSFER
+  kind         String
+  // PENDING | CONFIRMED | CANCELLED (expiry is expiresAt)
+  status       String    @default("PENDING")
+  userId       String    @db.ObjectId
+  clientId     String
+  title        String
+  payload      Json
+  // Hash of kind + user + payload, checked again on confirmation.
+  payloadHash  String
+  summary      Json
+  documentId   String?   @db.ObjectId
+  expiresAt    DateTime
+  approvedAt   DateTime?
+  approvedById String?   @db.ObjectId
+  result       Json?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@index([status, createdAt])
+}
+
+model McpAuditLog {
+  id         String   @id @default(auto()) @map("_id") @db.ObjectId
+  // TOOL | AUTH | ADMIN
+  category   String
+  action     String
+  // OK | DENIED | ERROR
+  status     String
+  userId     String?  @db.ObjectId
+  clientId   String?
+  clientName String?
+  grantId    String?  @db.ObjectId
+  write      Boolean  @default(false)
+  // Arguments with secrets, URLs and long values removed.
+  details    Json?
+  error      String?
+  durationMs Int?
+  ip         String?
+  date       DateTime @default(now())
+
+  @@index([date])
+}
+
+model McpRateLimit {
+  id        String   @id @map("_id")
+  count     Int
+  expiresAt DateTime
 }

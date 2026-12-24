@@ -3,8 +3,8 @@ import { prisma } from '@/lib/prisma'
 import { requireAuth, requireAdmin, ApiError } from '@/lib/permissions'
 import { z } from 'zod'
 import { zodMessage } from '@/lib/zod-helper'
-import { StockMovementType } from '@prisma/client'
 import { apiHandler } from '@/lib/api-handler'
+import { applyStockChange, runStockTransaction } from '@/lib/stock-service'
 
 const stockSchema = z.object({
   productId: z.string().min(1),
@@ -44,52 +44,10 @@ export const POST = apiHandler(async function POST(request: NextRequest) {
     throw new ApiError(400, zodMessage(parsed.error))
   }
   const { productId, quantity, type, location, reason } = parsed.data
-  if (quantity <= 0 && type !== 'ADJUSTMENT') throw new ApiError(400, 'Quantity must be positive')
-  if (quantity < 0) throw new ApiError(400, 'Quantity must not be negative')
 
-  const product = await prisma.product.findUnique({ where: { id: productId } })
-  if (!product) throw new ApiError(404, 'Product not found')
+  const { product, movement } = await runStockTransaction((tx) =>
+    applyStockChange(tx, { productId, quantity, type, location, reason, userId: session.id })
+  )
 
-  let store = product.quantity
-  let warehouse = product.warehouseQuantity
-  const current = location === 'STORE' ? store : warehouse
-  let next = current
-  if (type === 'IN') next = current + quantity
-  else if (type === 'OUT') {
-    if (quantity > current) throw new ApiError(400, `Insufficient stock: ${current} left`)
-    next = current - quantity
-  } else if (type === 'ADJUSTMENT') next = quantity
-
-  if (type === 'TRANSFER') {
-    // `location` is the destination; the source is the other stock.
-    const source = location === 'STORE' ? warehouse : store
-    if (quantity > source) throw new ApiError(400, `Insufficient stock: ${source} left`)
-    if (location === 'STORE') {
-      warehouse -= quantity
-      store += quantity
-    } else {
-      store -= quantity
-      warehouse += quantity
-    }
-  } else if (location === 'STORE') store = next
-  else warehouse = next
-
-  const result = await prisma.$transaction([
-    prisma.product.update({
-      where: { id: productId },
-      data: { quantity: store, warehouseQuantity: warehouse },
-    }),
-    prisma.stockMovement.create({
-      data: {
-        productId,
-        quantity,
-        type: type as StockMovementType,
-        location,
-        reason,
-        userId: session.id,
-      },
-    }),
-  ])
-
-  return NextResponse.json({ product: result[0], movement: result[1] })
+  return NextResponse.json({ product, movement })
 })

@@ -1,6 +1,6 @@
 import * as cloudinaryNS from 'cloudinary'
 
-const cloudinary = cloudinaryNS.v2
+export const cloudinary = cloudinaryNS.v2
 
 cloudinary.config({
   cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
