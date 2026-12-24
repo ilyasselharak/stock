@@ -7,8 +7,16 @@ The server decides what is allowed. Nothing relies on the assistant following in
 - The integration is off until an admin enables it.
 - Each person signs in with their own account and must be authorized by an admin.
 - An assistant can do only what **both** the admin granted and the person ticked. This is read from the database on every call, so removing a permission, deactivating a user or disabling the server takes effect immediately.
-- New authorizations start with products, observed selling prices and stock, read only. Costs, invoices, suppliers, sales and profit are separate permissions. Only admins can be allowed to change data.
+- New authorizations start with products, observed selling prices and stock, read only. Costs, invoices, suppliers, sales, profit and customer credit are separate permissions. Changing stock, invoices and credits are three more. Only admins can be allowed to change data.
 - Dashboard routes check in the database that the account is still an active admin.
+
+## Sign-in to the app
+
+- 10 attempts per account and address, and 50 per address, every 15 minutes; 200 per account every hour. Attempts are counted before the password is checked.
+- New passwords need at least 10 characters. Easily guessed ones are refused.
+- Older versions of `prisma/seed.ts` contained passwords, which remain readable in the repository's history. They are refused at sign-in. Change them before deploying (see [MCP_SETUP.md](MCP_SETUP.md)).
+- Changing a password disconnects that user's assistants.
+- `prisma/seed.ts` now takes the first admin's email and password from the environment.
 
 ## OAuth
 
@@ -21,9 +29,11 @@ The server decides what is allowed. Nothing relies on the assistant following in
 
 ## Changes to data
 
-- Every change is a draft, then a confirmation. Drafts belong to one user, expire after 30 minutes and are hashed, so an altered draft is refused.
-- Stock, cost, invoice and log entry are written in one transaction: all or nothing.
-- A draft is applied once, even if confirmed several times simultaneously. The same supplier and invoice number cannot be recorded twice.
+- Every change is a draft, then an admin's approval in the dashboard, then a confirmation. Drafts belong to one user, expire and are hashed, so an altered draft is refused.
+- Stock, cost, invoice, credit, payment and log entry are written in one transaction: all or nothing.
+- A draft is applied once, even if confirmed several times simultaneously. The same supplier and invoice number cannot be recorded twice. Identical credit sales and payments within 24 hours need explicit acceptance.
+- Corrections and reversals add entries; nothing is erased. Each one records who, when and why.
+- The external synchronization cannot overwrite goods recorded with an invoice.
 - Stock never goes below zero. No tool deletes records or changes selling prices.
 - No tool accepts a database query, a file path or an arbitrary address.
 
@@ -39,10 +49,10 @@ The server decides what is allowed. Nothing relies on the assistant following in
 
 ## Known limits
 
-- **A human "yes" cannot be proven.** The assistant sends the confirmation, and a manipulated assistant could send it without asking. For a real guarantee, turn on *Exiger aussi une approbation ici*. It is off by default.
+- **A "yes" in the chat cannot be proven.** The admin approval in the dashboard is what guarantees that a person agreed. Turning it off removes that guarantee.
 - What an assistant reads is sent to its provider (OpenAI, Anthropic) and handled under that account's terms.
-- The app's login page has no limit on password attempts. Use long, unique passwords.
-- Changing a password does not disconnect existing applications. Revoke them, or deactivate the user.
+- Changing a password does not end sessions already open in the app, which last up to 7 days. Deactivating a user stops their assistants at once. Replacing `NEXTAUTH_SECRET` ends every session.
+- Drafts can be approved by the same admin who asked for them.
 - All users share one company and one stock. There is no separation per store.
 
 ## If something looks wrong

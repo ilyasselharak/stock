@@ -4,7 +4,13 @@
 
 - The app is deployed on a public HTTPS address, and *Intégrations IA* → **Tester la connexion** shows only OK.
 - An admin has authorized your account in *Intégrations IA* → *Autorisations*.
-- Copy the address shown in *Vue d'ensemble*: `https://<your-domain>/api/mcp`.
+- Copy the address shown in *Vue d'ensemble*. After deployment to production it should be:
+
+  ```
+  https://stock-alpha-tan.vercel.app/api/mcp
+  ```
+
+  If you use your own domain, set it as `NEXTAUTH_URL`; the address becomes `https://<your-domain>/api/mcp`.
 
 ## ChatGPT
 
@@ -42,7 +48,10 @@ Then run `/mcp` and sign in.
 | شحال كاين فالستوك من Itimat 45L؟ | Stock in the stores and in the warehouse |
 | Quels sont les produits en rupture ? | Products with no stock |
 | شنو خاصني نشري؟ | Restock suggestions based on recent sales |
-| Chhal rbe7na had chhar? | Gross profit on recorded store sales |
+| Chhal rbe7na had chhar? | Gross profit on store sales and on credit sales |
+| شحال باقي عند Fatima؟ | What a customer still owes, with the payment history |
+| شكون اللي معطل فالخلاص؟ | Credits that are late |
+| Fatima a payé 200 DH | A payment to check and approve |
 | زيد ليا هاد الفاتورة فالستوك *(with a photo or PDF)* | A check of the invoice. Nothing changes yet |
 
 ## Add a purchase invoice
@@ -50,10 +59,19 @@ Then run `/mcp` and sign in.
 1. Send the photo or PDF and ask to add it to the stock.
 2. The assistant reads it and shows the products, current and future stock, and price changes. Stock has not changed yet.
 3. If a product is unknown or uncertain, or the totals do not add up, it must ask you.
-4. Compare the summary with the paper, then answer « oui » or « نعم ».
-5. The stock is updated. The same invoice cannot be recorded twice.
+4. Compare the summary with the paper.
+5. Open *Intégrations IA* → *Approbations* in the app and select **Approuver**.
+6. Return to the conversation and answer « oui, confirme » or « نعم ». The stock is updated. The same invoice cannot be recorded twice.
 
-A summary stays valid for 30 minutes. If the original file could not be attached, the assistant gives you a link to add it (4 MB maximum).
+A request waits 24 hours for its approval. If the original file could not be attached, the assistant gives you a link to add it (4 MB maximum).
+
+## Credit sales and payments
+
+The same steps apply: ask, check the summary, approve in the app, confirm. Give the customer's name or phone, the products, the agreed price, the down payment and the monthly amount. The customer must already exist in the app.
+
+The sale takes the units out of the stock itself. Do not ask for a stock adjustment as well.
+
+For a mistake, say what is wrong. The assistant prepares a correction or a reversal, which follows the same steps and stays in the history.
 
 **Always check quantities and prices yourself.** The assistant reads the document and can misread a digit. The server checks the arithmetic, not the photo.
 
