@@ -6,9 +6,9 @@
 //   never returned for 105L and "WM-7012" never for "WM-7021";
 // - a product of another recognized category is never returned (oven for a freezer).
 
-export type Searchable = { id: string; name: string; sku: string; brand: string | null }
+export type Searchable = { id: string; name: string; sku: string; brand: string | null; model?: string | null; barcode?: string | null }
 
-export type SearchHit<T> = { product: T; score: number; exact: boolean; matchedOn: 'sku' | 'name' | 'partial' }
+export type SearchHit<T> = { product: T; score: number; exact: boolean; matchedOn: 'sku' | 'model' | 'barcode' | 'name' | 'partial' }
 
 const ARABIC_DIGITS = '٠١٢٣٤٥٦٧٨٩'
 
@@ -197,13 +197,13 @@ function capacitiesOf(tokens: string[]): Map<string, string[]> {
 }
 
 function index(p: Searchable): Indexed {
-  const tokens = [...new Set([...tokenize(p.name), ...tokenize(p.brand ?? ''), ...tokenize(p.sku)])]
+  const tokens = [...new Set([...tokenize(p.name), ...tokenize(p.brand ?? ''), ...tokenize(p.sku), ...tokenize(p.model ?? '')])]
   return {
     tokens,
     // Categories from the name only: an SKU like "TV-01" says little, a name says it all.
     categories: tokenize(p.name).filter((t) => t.startsWith('#')),
     capacities: capacitiesOf(tokenize(p.name)),
-    refs: [p.sku, ...p.name.split(/\s+/)].map(normalizeReference).filter(Boolean),
+    refs: [p.sku, p.model ?? '', p.barcode ?? '', ...p.name.split(/\s+/)].map(normalizeReference).filter(Boolean),
     sku: normalizeReference(p.sku),
     name: normalizeText(p.name),
   }
@@ -232,6 +232,11 @@ export function searchProducts<T extends Searchable>(products: T[], query: strin
     const p = index(product)
     if (p.sku === ref) {
       hits.push({ product, score: 100, exact: true, matchedOn: 'sku', complete: true })
+      continue
+    }
+    const code = (['model', 'barcode'] as const).find((k) => product[k] && normalizeReference(product[k]) === ref)
+    if (code) {
+      hits.push({ product, score: 100, exact: true, matchedOn: code, complete: true })
       continue
     }
     if (p.name === queryName) {

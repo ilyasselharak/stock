@@ -22,6 +22,8 @@ type Product = {
   name: string
   brand: string | null
   sku: string
+  model?: string | null
+  barcode?: string | null
   basePrice: number
   quantity: number
   warehouseQuantity: number
@@ -64,6 +66,8 @@ export default function ProductsManager({ isAdmin }: { isAdmin: boolean }) {
     name: '',
     sku: '',
     brand: '',
+    model: '',
+    barcode: '',
     basePrice: '',
     quantity: '',
     warehouseQuantity: '',
@@ -116,7 +120,7 @@ export default function ProductsManager({ isAdmin }: { isAdmin: boolean }) {
 
   function openCreate() {
     setEditing(null)
-    setForm({ name: '', sku: '', brand: '', basePrice: '', quantity: '', warehouseQuantity: '', imageUrl: '', imageBase64: '', imageError: '' })
+    setForm({ name: '', sku: '', brand: '', model: '', barcode: '', basePrice: '', quantity: '', warehouseQuantity: '', imageUrl: '', imageBase64: '', imageError: '' })
     setModalOpen(true)
   }
 
@@ -126,6 +130,8 @@ export default function ProductsManager({ isAdmin }: { isAdmin: boolean }) {
       name: p.name,
       sku: p.sku,
       brand: p.brand || '',
+      model: p.model || '',
+      barcode: p.barcode || '',
       basePrice: String(p.basePrice),
       quantity: String(p.quantity),
       warehouseQuantity: String(p.warehouseQuantity ?? 0),
@@ -159,9 +165,12 @@ export default function ProductsManager({ isAdmin }: { isAdmin: boolean }) {
             name: form.name,
             sku: form.sku,
             brand: form.brand || null,
+            model: form.model,
+            barcode: form.barcode,
             basePrice: parseFloat(form.basePrice),
-            quantity: parseInt(form.quantity) || 0,
-            warehouseQuantity: parseInt(form.warehouseQuantity) || 0,
+            // Only when edited: the stock may have changed since the form was opened.
+            ...(form.quantity !== String(editing.quantity) ? { quantity: parseInt(form.quantity) || 0 } : {}),
+            ...(form.warehouseQuantity !== String(editing.warehouseQuantity ?? 0) ? { warehouseQuantity: parseInt(form.warehouseQuantity) || 0 } : {}),
             image: form.imageBase64 || null,
             imageUrl: form.imageBase64 ? undefined : form.imageUrl || null,
           }
@@ -169,6 +178,8 @@ export default function ProductsManager({ isAdmin }: { isAdmin: boolean }) {
             name: form.name,
             sku: form.sku,
             brand: form.brand || null,
+            model: form.model,
+            barcode: form.barcode,
             basePrice: parseFloat(form.basePrice),
             quantity: parseInt(form.quantity) || 0,
             warehouseQuantity: parseInt(form.warehouseQuantity) || 0,
@@ -367,6 +378,8 @@ export default function ProductsManager({ isAdmin }: { isAdmin: boolean }) {
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Input label={t('brand')} value={form.brand} onChange={(v) => setForm((f) => ({ ...f, brand: v }))} placeholder={t('brand')} />
             <Input label={t('sku')} value={form.sku} onChange={(v) => setForm((f) => ({ ...f, sku: v }))} required placeholder="SKU-001" />
+            <Input label={t('model')} value={form.model} onChange={(v) => setForm((f) => ({ ...f, model: v }))} placeholder="RT38K5400S8" />
+            <Input label={t('barcode')} value={form.barcode} onChange={(v) => setForm((f) => ({ ...f, barcode: v }))} />
           </div>
           {isAdmin && (
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

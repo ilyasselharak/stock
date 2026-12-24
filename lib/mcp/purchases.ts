@@ -11,7 +11,7 @@ import { ACTIVE_INVOICE } from '@/lib/mcp/purchase-status'
 import { fetchAttachedFile, storeDocument } from '@/lib/mcp/documents'
 import { PURCHASE_REFERENCE } from '@/lib/stock-references'
 import { isValidDate, localDate } from '@/lib/mcp/time'
-import type { Principal } from '@/lib/mcp/oauth'
+import { sourceOf, type Principal } from '@/lib/mcp/oauth'
 import { applyStockChange } from '@/lib/stock-service'
 
 const amount = z.number().finite().min(0).max(100_000_000)
@@ -150,11 +150,11 @@ function matchLine(
   const ref = normalizeReference(line.reference ?? '')
   const barcode = normalizeReference(line.barcode ?? '')
   if (ref) {
-    for (const p of products) if (normalizeReference(p.sku) === ref) identified.set(p.id, 'sku')
+    for (const p of products) if (normalizeReference(p.sku) === ref || normalizeReference(p.model ?? '') === ref) identified.set(p.id, 'sku')
     for (const id of known.references.get(ref) ?? []) if (byId.has(id) && !identified.has(id)) identified.set(id, 'supplierReference')
   }
   if (barcode) {
-    for (const p of products) if (normalizeReference(p.sku) === barcode && !identified.has(p.id)) identified.set(p.id, 'barcode')
+    for (const p of products) if ([p.sku, p.barcode ?? ''].some((c) => normalizeReference(c) === barcode) && !identified.has(p.id)) identified.set(p.id, 'barcode')
     for (const id of known.barcodes.get(barcode) ?? []) if (byId.has(id) && !identified.has(id)) identified.set(id, 'barcode')
   }
   const search = () => searchProducts(products, line.description).slice(0, 5).map((h) => candidate(h.product, h.score))
@@ -614,6 +614,7 @@ async function applyInvoice(tx: Prisma.TransactionClient, preview: McpPreview, a
       reason: `Facture d’achat ${p.invoiceNumber} — ${supplier.name}`,
       reference: `${PURCHASE_REFERENCE}${invoice.id}`,
       userId: principal.user.id,
+      source: sourceOf(principal),
     })
     if (newBasePrice !== current.basePrice) {
       await tx.product.update({ where: { id: current.id }, data: { basePrice: newBasePrice } })

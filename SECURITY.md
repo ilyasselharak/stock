@@ -34,7 +34,10 @@ The server decides what is allowed. Nothing relies on the assistant following in
 - Stock, cost, invoice, credit, payment and log entry are written in one transaction: all or nothing.
 - A draft is applied once, even if confirmed several times simultaneously. The same supplier and invoice number cannot be recorded twice. Identical credit sales and payments within 24 hours need explicit acceptance.
 - Corrections and reversals add entries; nothing is erased. Each one records who, when and why.
-- The external synchronization cannot overwrite goods recorded with an invoice.
+- The external synchronization cannot overwrite goods recorded with an invoice, a count or a manual correction.
+- An inventory changes only the locations it names. An exact count is refused if the stock moved since the preview. The admin sees the user's own words beside each change.
+- A product is identified only by a complete model, reference or barcode that belongs to one product. Anything else is a list to choose from.
+- Each stock movement records the previous and new quantity, date, user and source.
 - Stock never goes below zero. No tool deletes records or changes selling prices.
 - No tool accepts a database query, a file path or an arbitrary address.
 
@@ -55,6 +58,9 @@ The server decides what is allowed. Nothing relies on the assistant following in
 - Changing a password does not end sessions already open in the app, which last up to 7 days. Deactivating a user stops their assistants at once. Replacing `NEXTAUTH_SECRET` ends every session.
 - Drafts can be approved by the same admin who asked for them.
 - All users share one company and one stock. There is no separation per store.
+
+- The source « ChatGPT » is the name the connected application gave. The user and the approval are verified; a program on a person's own computer could use another name.
+- The server cannot see photos. It checks what the assistant read, not that it read correctly.
 
 ## If something looks wrong
 

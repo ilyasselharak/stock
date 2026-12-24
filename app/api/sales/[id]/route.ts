@@ -125,6 +125,7 @@ export const PUT = apiHandler(async function PUT(request: NextRequest, ctx: Cont
           location: 'STORE',
           reason: 'Sale edited',
           userId: session.id,
+          source: 'App',
         },
       })
     }

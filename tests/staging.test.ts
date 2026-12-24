@@ -38,7 +38,7 @@ describe('approval', () => {
     const changes: Record<string, [string, object][]> = {
       confirm_purchase_invoice: [['preview_purchase_invoice', { supplierName: 'Atlas Electro Test', invoiceNumber: 'N-1', invoiceDate: '2026-12-20', destination: 'STORE', tvaRate: 20, totalTTC: 1200, lines: [{ description: 'Itimat Four électrique 45L', reference: 'IT-45', quantity: 2, unitPrice: 500 }] }]],
       confirm_invoice_reversal: [['preview_invoice_reversal', { invoiceId: recorded.id, reason: 'erreur' }]],
-      confirm_stock_adjustment: [['preview_stock_adjustment', { location: 'STORE', reason: 'comptage', items: [{ productId: product.id, newQuantity: 99 }] }]],
+      confirm_inventory: [['preview_inventory', { items: [{ productId: product.id, magasins: { action: 'SET', quantity: 99 }, entrepot: { action: 'ADD', quantity: 1 }, model: 'TO12K-NEW', userWords: 'كاينين 99 فالمحل' }] }]],
       confirm_warehouse_transfer: [['preview_warehouse_transfer', { destination: 'STORE', reason: 'réassort', items: [{ productId: product.id, quantity: 1 }] }]],
       confirm_credit_sale: [['preview_credit_sale', { customer: 'Nadia Modele', items: [{ query: 'IT-45', quantity: 1, price: 700 }], downPayment: 100, monthlyAmount: 200 }]],
       confirm_credit_payment: [['preview_credit_payment', { customer: 'Nadia Modele', amount: 100 }]],

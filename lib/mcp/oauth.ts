@@ -297,6 +297,15 @@ export async function revokeToken(token: string): Promise<void> {
   if (row) await revokeGrant(row.grantId)
 }
 
+/** Name written in the stock history. */
+export function sourceOf(principal: Principal): string {
+  if (principal.clientId === 'dashboard') return 'App'
+  const host = principal.clientId.startsWith('https://') ? new URL(principal.clientId).hostname : ''
+  if (host === 'chatgpt.com') return 'ChatGPT'
+  if (host === 'claude.ai' || host === 'claude.com') return 'Claude'
+  return principal.clientName
+}
+
 export type Principal = {
   user: { id: string; name: string; email: string; role: string }
   // Granted by the admin and still allowed by the user's role.

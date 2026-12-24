@@ -107,7 +107,7 @@ The assistant and the *Paiements* page share the same rules (`lib/credit-service
 
 ## External stock synchronization
 
-If `STOCK_API_URL` is set, the external total normally replaces the local one. Products received or reversed with a purchase invoice are now left alone until both totals agree. The *Produits* page lists them, and an admin can accept the external total. Record received goods in the external system too.
+If `STOCK_API_URL` is set, the external total normally replaces the local one. Products changed by a purchase invoice, an inventory or a manual correction are now left alone until both totals agree. The *Produits* page lists them, and an admin can accept the external total. Record these changes in the external system too. Movements made before this version are not covered.
 
 ## Roll back
 
@@ -116,13 +116,14 @@ If `STOCK_API_URL` is set, the external total normally replaces the local one. P
 - **Return to the previous version:** redeploy it (on Vercel: *Deployments* → previous one → *Promote*). The old code ignores the new collections and fields, so nothing has to be removed from the database.
 - **Reversed credit sales** are the one exception: the previous version does not know they are reversed and would show their full price as unpaid.
 
-## Tools (56)
+## Tools (58)
 
 Every tool that changes data needs a draft first, then a separate confirmation.
 
 | Tool | Permission | Effect |
 |---|---|---|
 | `search_products` | `products:read` | Reads |
+| `identify_product` | `products:read` | Reads |
 | `get_product_details` | `products:read` | Reads |
 | `get_product_price` | `prices:read` | Reads |
 | `get_product_stock` | `stock:read` | Reads |
@@ -145,8 +146,9 @@ Every tool that changes data needs a draft first, then a separate confirmation.
 | `get_inventory_summary` | `stock:read` | Reads |
 | `get_warehouse_stock` | `stock:read` | Reads |
 | `get_restock_recommendations` | `stock:read`, `reports:read` | Reads |
-| `preview_stock_adjustment` | `stock:write` | Prepares or cancels a draft |
-| `confirm_stock_adjustment` | `stock:write` | **Changes data** |
+| `preview_inventory` | `stock:write` | Prepares or cancels a draft |
+| `confirm_inventory` | `stock:write` | **Changes data** |
+| `get_pending_inventories` | `stock:read` | Reads |
 | `preview_warehouse_transfer` | `stock:write` | Prepares or cancels a draft |
 | `confirm_warehouse_transfer` | `stock:write` | **Changes data** |
 | `cancel_stock_preview` | `stock:write` | Prepares or cancels a draft |
@@ -185,6 +187,7 @@ Every tool that changes data needs a draft first, then a separate confirmation.
 |---|---|
 | `app/api/mcp`, `lib/mcp/server.ts`, `lib/mcp/tools/` | Endpoint and tools |
 | `lib/mcp/purchases.ts`, `lib/mcp/stock-operations.ts`, `lib/mcp/previews.ts` | Drafts and confirmations |
+| `lib/mcp/inventory.ts`, `lib/mcp/identify.ts`, `lib/product-codes.ts` | Inventories, labels, models and barcodes |
 | `lib/mcp/reversals.ts` | Invoice reversals |
 | `lib/credit-service.ts`, `lib/mcp/credits.ts`, `lib/mcp/customers.ts` | Credit sales, due dates, payments, customers |
 | `lib/stock-service.ts` | Stock changes, shared with the app's pages |

@@ -49,12 +49,35 @@ Then run `/mcp` and sign in.
 |---|---|
 | شحال كاين فالستوك من Itimat 45L؟ | Stock in the stores and in the warehouse |
 | Quels sont les produits en rupture ? | Products with no stock |
+| بقات وحدة فالمخزن *(with a photo of the label)* | An inventory to check and approve |
 | شنو خاصني نشري؟ | Restock suggestions based on recent sales |
 | Chhal rbe7na had chhar? | Gross profit on store sales and on credit sales |
 | شحال باقي عند Fatima؟ | What a customer still owes, with the payment history |
 | شكون اللي معطل فالخلاص؟ | Credits that are late |
 | Fatima a payé 200 DH | A payment to check and approve |
 | زيد ليا هاد الفاتورة فالستوك *(with a photo or PDF)* | A check of the invoice. Nothing changes yet |
+
+## Physical inventory, by photo or text
+
+Send photos of the labels, or type the model, with what you counted. Say the place: المحل or الحانوت for the stores (*Magasins*), المخزن or الديبو for the warehouse (*Entrepôt*).
+
+| You say | Result |
+|---|---|
+| بقات وحدة فالمخزن | Entrepôt = 1. Magasins does not change |
+| كاينين 3 فالمحل و 2 فالمخزن | Magasins = 3 and Entrepôt = 2, in one request |
+| زيد 2 فالمحل / نقص وحدة من المخزن | Adds to, or removes from, the current stock |
+| بقات وحدة *(no place)* | It must ask where |
+
+1. Send as many products as you like, in one message or several. They stay in one inventory.
+2. If a label is unclear or several products match, it asks you to choose. It never picks one itself.
+3. Check each line: previous quantity → new quantity. Say what to correct.
+4. Open the link it gives and select **Approuver**, then answer « oui, confirme » or « نعم ».
+
+Photograph the label with the model number: a photo of the front of an appliance is rarely enough. Once you have confirmed a product, the assistant can save its model and barcode, so that the next photo finds it directly.
+
+If something was sold or ordered after an exact count, that inventory is refused and the products to check again are listed. *Stock* shows each change with both quantities, the person and « via ChatGPT ».
+
+For sales use a credit sale or the *Ventes* page, not an inventory.
 
 ## Add a purchase invoice
 
@@ -85,5 +108,6 @@ For a mistake, say what is wrong. The assistant prepares a correction or a rever
 | The server cannot be reached, or 503 | Enable it in *Intégrations IA*, then run the connection test. |
 | A permission is missing | An admin grants it, then you disconnect, reconnect and tick it. |
 | `APPROVAL_REQUIRED` | An admin approves the request in *Approbations*, then you confirm again. |
+| `STALE_PREVIEW` | The stock changed since the count. Check the listed products again. |
 | `RATE_LIMITED` | Wait a minute. |
 | It worked, then stopped | The connection was revoked, or unused for 30 days. Reconnect. |

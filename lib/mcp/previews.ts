@@ -1,13 +1,16 @@
 import type { McpPreview, Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
-import { APPROVAL_PREVIEW_TTL_MS, PREVIEW_TTL_MS, getSettings } from '@/lib/mcp/config'
+import { APPROVAL_PREVIEW_TTL_MS, PREVIEW_TTL_MS, baseUrl, getSettings } from '@/lib/mcp/config'
 import { ToolError } from '@/lib/mcp/errors'
 import { canonicalJson, randomToken, sha256 } from '@/lib/mcp/ids'
 import type { Principal } from '@/lib/mcp/oauth'
 import { audit } from '@/lib/mcp/audit'
 import { runStockTransaction } from '@/lib/stock-service'
 
-export type PreviewKind = 'PURCHASE_INVOICE' | 'INVOICE_REVERSAL' | 'CREDIT_SALE' | 'CREDIT_PAYMENT' | 'CREDIT_CORRECTION' | 'CREDIT_SCHEDULE' | 'CUSTOMER' | 'STOCK_ADJUSTMENT' | 'WAREHOUSE_TRANSFER'
+export type PreviewKind = 'PURCHASE_INVOICE' | 'INVOICE_REVERSAL' | 'CREDIT_SALE' | 'CREDIT_PAYMENT' | 'CREDIT_CORRECTION' | 'CREDIT_SCHEDULE' | 'CUSTOMER' | 'INVENTORY' | 'WAREHOUSE_TRANSFER'
+
+/** Opens the approvals directly, for an admin signed in to the app. */
+export const approvalUrl = () => `${baseUrl()}/integrations-ia?tab=approvals`
 
 function hashPayload(kind: string, userId: string, payload: unknown): string {
   return sha256(canonicalJson({ kind, userId, payload }))
@@ -43,11 +46,12 @@ export async function createPreview(input: {
     previewId: row.id,
     expiresAt: row.expiresAt.toISOString(),
     requiresDashboardApproval: settings.requireDashboardApproval,
+    ...(settings.requireDashboardApproval ? { approvalUrl: approvalUrl() } : {}),
   }
 }
 
 /** The caller's own preview. Another user's preview is reported as missing. */
-async function ownPreview(id: string, kinds: PreviewKind[], userId: string, db: Prisma.TransactionClient | typeof prisma = prisma) {
+export async function ownPreview(id: string, kinds: PreviewKind[], userId: string, db: Prisma.TransactionClient | typeof prisma = prisma) {
   const row = await db.mcpPreview.findUnique({ where: { id } })
   if (!row || row.userId !== userId || !kinds.includes(row.kind as PreviewKind)) {
     throw new ToolError('PREVIEW_NOT_FOUND', 'No such preview for this user. Create a new preview.')
@@ -77,7 +81,7 @@ export async function confirmPreview(
       throw new ToolError('PREVIEW_MODIFIED', 'This preview was modified after it was reviewed. Create a new preview.')
     }
     if (settings.requireDashboardApproval && !row.approvedAt) {
-      throw new ToolError('APPROVAL_REQUIRED', 'An admin must first approve this preview in the app: Intégrations IA > Approbations. Then confirm again.')
+      throw new ToolError('APPROVAL_REQUIRED', 'An admin must first approve this preview in the app: Intégrations IA > Approbations. Then confirm again.', { approvalUrl: approvalUrl() })
     }
     // Written first so that two simultaneous confirmations conflict here.
     const claimed = await tx.mcpPreview.updateMany({ where: { id, status: 'PENDING' }, data: { status: 'CONFIRMED' } })

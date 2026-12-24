@@ -18,7 +18,7 @@ type Settings = {
 }
 type AiUser = { id: string; name: string; email: string; role: 'ADMIN' | 'STAFF'; active: boolean; scopes: Scope[] | null }
 type Grant = { id: string; clientName: string; clientId: string; userName: string | null; scopes: Scope[]; createdAt: string; lastUsedAt: string | null; revokedAt: string | null }
-type PreviewProduct = { name: string; sku: string; quantity?: number; currentStock: number; projectedStock: number; previousPrice?: number | null; newPrice?: number }
+type PreviewProduct = { name: string; sku: string; quantity?: number; currentStock: number; projectedStock: number; previousPrice?: number | null; newPrice?: number; place?: string; words?: string }
 type DueRow = { dueDate: string; amount: number }
 type Preview = {
   id: string
@@ -28,7 +28,7 @@ type Preview = {
   documentId: string | null
   approvedAt: string | null
   expiresAt: string
-  summary: { totalTTC?: number; reason?: string; note?: string; amounts?: Record<string, number>; warnings?: string[]; products?: PreviewProduct[]; fields?: Record<string, string | null>; similar?: string[]; schedule?: DueRow[]; scheduleBefore?: DueRow[] }
+  summary: { totalTTC?: number; reason?: string; note?: string; amounts?: Record<string, number>; warnings?: string[]; products?: PreviewProduct[]; fields?: Record<string, string | null>; codes?: { name: string; field: string; before: string | null; after: string }[]; similar?: string[]; schedule?: DueRow[]; scheduleBefore?: DueRow[] }
 }
 type Overview = {
   endpoint: string
@@ -67,6 +67,11 @@ export default function AiIntegrationsManager() {
   }, [])
 
   useEffect(() => { load() }, [load])
+
+  // Link given by the assistant: /integrations-ia?tab=approvals
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get('tab') === 'approvals') setTab('aiApprovals')
+  }, [])
 
   /** Sends a change, says what went wrong if it failed, then refreshes the page. */
   const send = useCallback(async (path: string, method: string, body?: object) => {
@@ -423,27 +428,31 @@ function ApprovalsTab({ previews, settings, send }: { previews: Preview[]; setti
             </div>
           ))}
           {!!p.summary.products?.length && <div className="mt-3 overflow-x-auto">
-            <table className="w-full min-w-[480px] text-sm">
+            <table className={`w-full text-sm ${p.summary.products.some((x) => x.newPrice !== undefined) ? 'min-w-[480px]' : ''}`}>
               <thead>
                 <tr className="border-b border-slate-200 text-start text-xs text-slate-500">
                   <th className="py-2 text-start font-medium">{t('products')}</th>
                   <th className="py-2 ps-4 text-end font-medium">{t('stock')}</th>
-                  <th className="py-2 ps-4 text-end font-medium">{t('basePrice')}</th>
+                  {p.summary.products.some((x) => x.newPrice !== undefined) && <th className="py-2 ps-4 text-end font-medium">{t('basePrice')}</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {p.summary.products!.map((x) => (
-                  <tr key={x.sku}>
-                    <td className="py-2 text-slate-800" dir="auto">{x.name}</td>
+                  <tr key={`${x.sku} ${x.place}`}>
+                    <td className="py-2 text-slate-800" dir="auto">
+                      {x.name}{x.place && <> — <span className="font-semibold">{x.place}</span></>}
+                      {x.words && <p className="text-start text-xs text-slate-500">« <bdi>{x.words}</bdi> »</p>}
+                    </td>
                     <td className="whitespace-nowrap py-2 ps-4 text-end text-slate-600"><span dir="ltr">{x.currentStock} → <span className="font-semibold text-slate-900">{x.projectedStock}</span></span></td>
-                    <td className="whitespace-nowrap py-2 ps-4 text-end text-slate-600"><span dir="ltr">
+                    {p.summary.products!.some((y) => y.newPrice !== undefined) && <td className="whitespace-nowrap py-2 ps-4 text-end text-slate-600"><span dir="ltr">
                       {x.newPrice === undefined ? '—' : x.previousPrice === x.newPrice ? formatMoney(x.newPrice) : `${x.previousPrice ? formatMoney(x.previousPrice) : '—'} → ${formatMoney(x.newPrice)}`}
-                    </span></td>
+                    </span></td>}
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>}
+          {p.summary.codes?.map((c) => <p key={c.name + c.field} className="mt-2 text-sm text-slate-700">{c.name} · {t(c.field)} : <bdi>{c.before ?? '—'}</bdi> → <bdi className="font-semibold">{c.after}</bdi></p>)}
           {!!p.summary.similar?.length && <p className="mt-3 text-sm text-slate-700">{t('aiSimilarCustomers')} : <bdi>{p.summary.similar.join(', ')}</bdi></p>}
           {!!p.summary.warnings?.length && (
             <ul className="mt-3 list-disc space-y-1 rounded-xl bg-amber-50 py-3 pe-4 ps-8 text-sm text-amber-800">

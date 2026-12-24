@@ -38,6 +38,15 @@ const PRODUCTS = [
   ['Philips Cafetière filtre 1.2L', 'PH-CF12', 'Philips', 5, 0, 0, 390],
 ]
 
+// Model on the label, different from the shop's reference. The barcodes use the range
+// reserved for in-store use, so they belong to no real product.
+const LABELS = { WW70: 'WW70T4020EE', WW90: 'WW90T4040CE', 'LG-300': 'GTB382PZCMD', 'LG-420': 'GTF402SSAN', 'SM-TV43': 'UA43T5300AU', 'SM-TV55': 'UA55AU7000U', 'BS-2000': 'BGL38BA3H', 'TF-2400': 'FV5715E0' }
+const ean13 = (n) => {
+  const digits = `20${String(n).padStart(10, '0')}`
+  const sum = [...digits].reduce((s, d, i) => s + Number(d) * (i % 2 ? 3 : 1), 0)
+  return `${digits}${(10 - (sum % 10)) % 10}`
+}
+
 // days ago, supplier, number, received in, [reference, quantity, unit price HT]
 export const PURCHASES = [
   [128, 'Atlas Electro Test', 'AET-26-0311', 'WAREHOUSE', [['IT-45', 10, 430], ['IT-60', 6, 570], ['TR-MO20', 8, 460]]],
@@ -98,14 +107,14 @@ export function buildStagingData(adminId, now = new Date()) {
     p[field] += type === 'OUT' ? -quantity : quantity
     if (type === 'TRANSFER') p[location === 'STORE' ? 'warehouseQuantity' : 'quantity'] -= quantity
     if (p.quantity < 0 || p.warehouseQuantity < 0) throw new Error(`Staging data: not enough ${sku}`)
-    rows.stockMovement.push({ id: newId(), productId: p.id, quantity, type, location, reason, reference: reference ?? null, previousQuantity, newQuantity: p[field], date, userId: adminId })
+    rows.stockMovement.push({ id: newId(), productId: p.id, quantity, type, location, reason, reference: reference ?? null, previousQuantity, newQuantity: p[field], date, userId: adminId, source: reference?.startsWith('staging-order') ? 'Electro Darna' : 'App' })
   }
 
   const events = []
   const on = (daysAgo, run) => events.push({ daysAgo, run: () => run(at(daysAgo)) })
 
-  for (const [name, sku, brand, store, warehouse, basePrice] of PRODUCTS) {
-    const p = { id: newId(), name, sku, brand, basePrice, quantity: 0, warehouseQuantity: 0, createdAt: at(150) }
+  for (const [n, [name, sku, brand, store, warehouse, basePrice]] of PRODUCTS.entries()) {
+    const p = { id: newId(), name, sku, brand, model: LABELS[sku] ?? null, barcode: LABELS[sku] ? ean13(n + 1) : null, basePrice, quantity: 0, warehouseQuantity: 0, createdAt: at(150) }
     products.set(sku, p)
     rows.product.push(p)
     on(150, (date) => {

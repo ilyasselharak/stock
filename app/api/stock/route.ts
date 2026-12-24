@@ -1,9 +1,11 @@
+import { randomUUID } from 'crypto'
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { requireAuth, requireAdmin, ApiError } from '@/lib/permissions'
 import { z } from 'zod'
 import { zodMessage } from '@/lib/zod-helper'
 import { apiHandler } from '@/lib/api-handler'
+import { INVENTORY_REFERENCE } from '@/lib/stock-references'
 import { applyStockChange, runStockTransaction } from '@/lib/stock-service'
 
 const stockSchema = z.object({
@@ -46,7 +48,11 @@ export const POST = apiHandler(async function POST(request: NextRequest) {
   const { productId, quantity, type, location, reason } = parsed.data
 
   const { product, movement } = await runStockTransaction((tx) =>
-    applyStockChange(tx, { productId, quantity, type, location, reason, userId: session.id })
+    applyStockChange(tx, {
+      productId, quantity, type, location, reason, userId: session.id,
+      // A transfer keeps the total, so the external synchronization has nothing to undo.
+      reference: type === 'TRANSFER' ? null : `${INVENTORY_REFERENCE}${randomUUID()}`,
+    })
   )
 
   return NextResponse.json({ product, movement })

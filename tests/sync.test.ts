@@ -41,6 +41,20 @@ async function receive(invoiceNumber = 'F1') {
 }
 
 describe('external synchronization', () => {
+  it('never overwrites a count made with the assistant or in the app', async () => {
+    const p = await call(admin, 'preview_inventory', { items: [{ productId: product.id, entrepot: { action: 'SET', quantity: 1 }, userWords: 'بقات وحدة فالمخزن' }] })
+    expect((await call(admin, 'confirm_inventory', { previewId: p.previewId })).status).toBe('CONFIRMED')
+    const counted = await total()
+    expect(await sync()).toMatchObject({ updated: 0, held: 1 })
+    expect(await total()).toBe(counted)
+    expect(await listSyncConflicts()).toMatchObject([{ localQuantity: counted, externalQuantity: external['DK-105'] }])
+    external['DK-105'] = counted
+    expect(await sync()).toMatchObject({ updated: 0, held: 0 })
+    external['DK-105'] = counted + 2
+    expect(await sync()).toMatchObject({ updated: 1 })
+    expect(await prisma.stockMovement.findFirst({ where: { source: 'Synchro' } })).toMatchObject({ location: 'WAREHOUSE', previousQuantity: 1, newQuantity: 3 })
+  })
+
   it('still updates products without invoices', async () => {
     external['DK-105'] = 4
     expect(await sync()).toMatchObject({ checked: 1, updated: 1, held: 0 })

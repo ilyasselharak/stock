@@ -4,6 +4,8 @@ import { defineTool, pageArgs, productArgs } from '@/lib/mcp/tool'
 import {
   averagePrice, getPurchaseLines, getSoldPrices, hiddenFields, loadProducts, productSummary, resolveProduct, stockView, unitProfit,
 } from '@/lib/mcp/catalog'
+import { ToolError } from '@/lib/mcp/errors'
+import { identifyProduct } from '@/lib/mcp/identify'
 import { searchProducts } from '@/lib/mcp/search'
 import { CURRENCY, paginate } from '@/lib/mcp/format'
 import { getProductSales } from '@/lib/mcp/sales-data'
@@ -16,7 +18,7 @@ export const productTools = [
     name: 'search_products',
     title: 'Chercher des produits',
     description:
-      'Find products by name, SKU/reference, brand, category or size, in French, Arabic, Darija or Arabizi, with spelling variations. Use it first to get a productId. Examples: "دايكو 105 لتر", "ماكينة التصبين 7 كيلو", "Itimat 45L", "frigo". Sizes and references match exactly: 45L never returns 60L. If several products match, ask the user which one.',
+      'Find products by name, SKU/reference, brand, category or size, in French, Arabic, Darija or Arabizi, with spelling variations. Use it first to get a productId. Examples: "دايكو 105 لتر", "ماكينة التصبين 7 كيلو", "Itimat 45L", "frigo". Sizes and references match exactly: 45L never returns 60L. If several products match, ask the user which one. For a photo or a label, use identify_product.',
     input: z.object({ query: z.string().trim().min(1).max(200), inStockOnly: z.boolean().default(false), ...pageArgs }),
     scopes: ['products:read'],
     run: async ({ query, inStockOnly, page, pageSize }, { principal }) => {
@@ -26,6 +28,34 @@ export const productTools = [
         query,
         products: items.map((h) => ({ ...productSummary(h.product, principal.scopes), matchScore: h.score, exactMatch: h.exact })),
         pagination,
+      }
+    },
+  }),
+
+  defineTool({
+    name: 'identify_product',
+    title: 'Identifier un produit (photo, étiquette)',
+    description:
+      'Find the product of a photo, label, model number or barcode. Read the label yourself and send what is printed, exactly; leave out what you cannot read, never complete or correct a code. IDENTIFIED: one certain product. NEEDS_CHOICE: show the candidates and ask the user, even if there is only one. NOT_FOUND: ask for a photo of the label or the name; never use the nearest product.',
+    input: z.object({
+      model: z.string().trim().max(80).optional().describe('Model number, e.g. RT38K5400S8.'),
+      reference: z.string().trim().max(80).optional().describe('Another reference or SKU, if any.'),
+      barcode: z.string().trim().max(30).optional().describe('Digits under the bars.'),
+      brand: z.string().trim().max(60).optional(),
+      category: z.string().trim().max(60).optional().describe('What the photo shows, e.g. réfrigérateur, ثلاجة.'),
+      capacity: z.string().trim().max(30).optional().describe('With its unit, e.g. 384L, 7kg, 43 pouces.'),
+      labelText: z.string().trim().max(2000).optional().describe('All the text of the label, as printed.'),
+    }),
+    scopes: ['products:read'],
+    run: async (input, { principal }) => {
+      if (!Object.values(input).some(Boolean)) throw new ToolError('INVALID_INPUT', 'Send at least one thing read on the label or seen on the photo.')
+      const [products, lines] = await Promise.all([loadProducts(), getPurchaseLines({})])
+      const { status, hits, misreadBarcode } = identifyProduct(products, lines, input)
+      const candidates = hits.map((h) => ({ ...productSummary(h.product, principal.scopes), model: h.product.model, barcode: h.product.barcode, matchedOn: h.matchedOn, ...(h.conflicts.length ? { doesNotMatch: h.conflicts } : {}) }))
+      return {
+        status,
+        ...(status === 'IDENTIFIED' ? { product: candidates[0] } : { candidates }),
+        ...(misreadBarcode ? { misreadBarcode, barcodeNote: 'The check digit is wrong: a digit was misread. The barcode was ignored.' } : {}),
       }
     },
   }),
@@ -51,8 +81,8 @@ export const productTools = [
         name: p.name,
         sku: p.sku,
         brand: p.brand,
-        barcode: purchases.find((x) => x.barcode)?.barcode ?? null,
-        model: null,
+        barcode: p.barcode ?? purchases.find((x) => x.barcode)?.barcode ?? null,
+        model: p.model,
         category: null,
         purchasePrice: can('costs:read') ? p.basePrice : null,
         sellingPrice: null,
@@ -197,7 +227,7 @@ export const productTools = [
 
 type Movement = {
   id: string; date: Date; type: string; quantity: number; location: string | null; reason: string | null; reference: string | null
-  previousQuantity: number | null; newQuantity: number | null; user?: { name: string } | null; product?: { id: string; name: string; sku: string } | null
+  source: string | null; previousQuantity: number | null; newQuantity: number | null; user?: { name: string } | null; product?: { id: string; name: string; sku: string } | null
 }
 
 export function movementView(m: Movement) {
@@ -214,6 +244,7 @@ export function movementView(m: Movement) {
     reason: m.reason,
     reference: m.reference,
     user: m.user?.name ?? null,
+    source: m.source,
     ...(m.product !== undefined ? { product: m.product ? { productId: m.product.id, name: m.product.name, sku: m.product.sku } : null } : {}),
   }
 }

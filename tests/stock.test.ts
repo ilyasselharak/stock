@@ -14,29 +14,7 @@ beforeEach(async () => {
   session.user = { id: admin.user.id, role: 'ADMIN' }
 })
 
-describe('stock adjustment and transfer', () => {
-  it('adjusts only after confirmation and records before and after', async () => {
-    const p = await createProduct({ name: 'Four 45L', quantity: 8, warehouseQuantity: 4 })
-    const preview = await call(admin, 'preview_stock_adjustment', { location: 'STORE', reason: 'Casse', items: [{ productId: p.id, newQuantity: 6 }] })
-    expect(preview.items[0]).toMatchObject({ previousQuantity: 8, newQuantity: 6, difference: -2 })
-    expect((await prisma.product.findUnique({ where: { id: p.id } }))!.quantity).toBe(8)
-
-    const done = await call(admin, 'confirm_stock_adjustment', { previewId: preview.previewId })
-    expect(done).toMatchObject({ status: 'CONFIRMED', alreadyProcessed: false })
-    expect(await prisma.stockMovement.findFirst()).toMatchObject({ id: done.items[0].movementId, type: 'ADJUSTMENT', quantity: 6, previousQuantity: 8, newQuantity: 6, reason: 'Casse (8 → 6)' })
-    expect((await call(admin, 'confirm_stock_adjustment', { previewId: preview.previewId })).alreadyProcessed).toBe(true)
-    expect(await prisma.stockMovement.count()).toBe(1)
-  })
-
-  it('refuses an adjustment when the stock moved since the preview', async () => {
-    const p = await createProduct({ name: 'Four 45L', quantity: 8 })
-    const { previewId } = await call(admin, 'preview_stock_adjustment', { location: 'STORE', reason: 'Inventaire', items: [{ productId: p.id, newQuantity: 6 }] })
-    await prisma.product.update({ where: { id: p.id }, data: { quantity: 7 } })
-    expect((await call(admin, 'confirm_stock_adjustment', { previewId })).failed).toBe('STALE_PREVIEW')
-    expect((await prisma.product.findUnique({ where: { id: p.id } }))!.quantity).toBe(7)
-    expect(await prisma.stockMovement.count()).toBe(0)
-  })
-
+describe('stock transfer', () => {
   it('transfers without changing the total and never below zero', async () => {
     const p = await createProduct({ name: 'Four 45L', quantity: 1, warehouseQuantity: 5 })
     const items = [{ productId: p.id, quantity: 4 }]
@@ -46,12 +24,11 @@ describe('stock adjustment and transfer', () => {
     expect((await call(admin, 'confirm_warehouse_transfer', { previewId: b.previewId })).failed).toBe('REJECTED')
     expect(await prisma.product.findUnique({ where: { id: p.id } })).toMatchObject({ quantity: 5, warehouseQuantity: 1 })
     expect((await call(admin, 'preview_warehouse_transfer', { destination: 'STORE', reason: 'Réassort', items })).failed).toBe('INSUFFICIENT_STOCK')
-    expect((await call(admin, 'preview_stock_adjustment', { location: 'STORE', reason: 'Test', items: [{ productId: p.id, newQuantity: -1 }] })).failed).toBe('INVALID_INPUT')
   })
 
   it('a preview of one kind cannot be confirmed as another', async () => {
     const p = await createProduct({ name: 'Four 45L', quantity: 8 })
-    const { previewId } = await call(admin, 'preview_stock_adjustment', { location: 'STORE', reason: 'Inventaire', items: [{ productId: p.id, newQuantity: 6 }] })
+    const { previewId } = await call(admin, 'preview_inventory', { items: [{ productId: p.id, magasins: { action: 'SET', quantity: 6 }, userWords: 'كاينين 6 فالمحل' }] })
     expect((await call(admin, 'confirm_warehouse_transfer', { previewId })).failed).toBe('PREVIEW_NOT_FOUND')
     expect((await call(admin, 'confirm_purchase_invoice', { previewId })).failed).toBe('PREVIEW_NOT_FOUND')
   })

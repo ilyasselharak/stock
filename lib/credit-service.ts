@@ -29,6 +29,7 @@ export type CreditSaleInput = {
   installments?: Installment[]
   firstDueDate?: string
   userId: string
+  source?: string
 }
 
 /** Creates the sale, its down payment and its stock movements, with the cost at this moment. */
@@ -91,7 +92,7 @@ export async function createCreditSale(tx: Tx, input: CreditSaleInput) {
   for (const i of items) {
     await applyStockChange(tx, {
       productId: i.productId, quantity: i.quantity, type: 'OUT', location: 'STORE',
-      reason: 'Credit sale', reference: `${CREDIT_REFERENCE}${sale.id}`, userId: input.userId,
+      reason: 'Credit sale', reference: `${CREDIT_REFERENCE}${sale.id}`, userId: input.userId, source: input.source,
     })
   }
   return sale
@@ -150,7 +151,7 @@ export async function correctCreditPayment(tx: Tx, input: { paymentId: string; n
 }
 
 /** Puts the goods back in the stores and cancels the payments. Nothing is deleted. */
-export async function reverseCreditSale(tx: Tx, input: { creditSaleId: string; reason: string; userId: string }) {
+export async function reverseCreditSale(tx: Tx, input: { creditSaleId: string; reason: string; userId: string; source?: string }) {
   const sale = await activeSale(tx, input.creditSaleId)
   const { reason, userId } = input
   let amountPaid = sale.amountPaid
@@ -162,7 +163,7 @@ export async function reverseCreditSale(tx: Tx, input: { creditSaleId: string; r
   for (const i of sale.items) {
     const { before, product, movement } = await applyStockChange(tx, {
       productId: i.productId, quantity: i.quantity, type: 'IN', location: 'STORE',
-      reason: `Annulation vente à crédit : ${reason}`, reference: `${CREDIT_REFERENCE}${sale.id}`, userId,
+      reason: `Annulation vente à crédit : ${reason}`, reference: `${CREDIT_REFERENCE}${sale.id}`, userId, source: input.source,
     })
     stock.push({ productId: i.productId, name: product.name, returnedQuantity: i.quantity, previousStoreStock: before.quantity, newStoreStock: product.quantity, movementId: movement.id })
   }

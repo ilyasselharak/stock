@@ -20,6 +20,9 @@ type Movement = {
   reason: string | null
   date: string
   user: { name: string } | null
+  source?: string | null
+  previousQuantity?: number | null
+  newQuantity?: number | null
 }
 
 type Product = { id: string; name: string; sku: string; brand: string | null; quantity: number; warehouseQuantity: number }
@@ -166,9 +169,12 @@ export default function StockManager({ isAdmin }: { isAdmin: boolean }) {
                         ? t(m.location === 'WAREHOUSE' ? 'transferToWarehouse' : 'transferToStores')
                         : t(m.location === 'WAREHOUSE' ? 'warehouse' : 'stores')}
                     </td>
-                    <td className="px-4 py-3 font-semibold text-slate-700">{m.quantity}</td>
+                    <td className="px-4 py-3 font-semibold text-slate-700">
+                      {m.quantity}
+                      {m.previousQuantity != null && m.newQuantity != null && <p className="whitespace-nowrap text-xs font-normal text-slate-500" dir="ltr">{m.previousQuantity} → {m.newQuantity}</p>}
+                    </td>
                     <td className="px-4 py-3 text-slate-500">{m.reason || '—'}</td>
-                    <td className="px-4 py-3 text-slate-500">{m.user?.name ?? '—'}</td>
+                    <td className="px-4 py-3 text-slate-500">{m.user?.name ?? '—'}{m.source && <p className="whitespace-nowrap text-xs text-slate-400">{t('via')} {m.source}</p>}</td>
                     <td className="px-4 py-3 text-slate-500">{formatDateTime(m.date)}</td>
                   </tr>
                 ))}

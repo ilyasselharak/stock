@@ -227,7 +227,7 @@ describe('authorization', () => {
     const t = await token()
     expect(await tools(t)).toContain('get_profit_report')
     await prisma.mcpUserAccess.update({ where: { id: user.id }, data: { scopes: ['products:read'] } })
-    expect((await tools(t)).sort()).toEqual(['compare_products', 'get_product_details', 'get_product_history', 'get_profile', 'search_products'])
+    expect((await tools(t)).sort()).toEqual(['compare_products', 'get_product_details', 'get_product_history', 'get_profile', 'identify_product', 'search_products'])
     await prisma.user.update({ where: { id: user.id }, data: { active: false } })
     expect((await callMcp(t)).status).toBe(401)
   })

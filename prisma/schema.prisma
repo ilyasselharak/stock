@@ -53,6 +53,9 @@ model Product {
   name         String
   brand        String?
   sku          String   @unique
+  // As printed by the manufacturer. Optional: they let a photo of the label find the product.
+  model        String?
+  barcode      String?
   basePrice    Float
   // Stock on the shelves of the stores (both stores together). Sales take from here.
   quantity     Int      @default(0)
@@ -180,6 +183,8 @@ model StockMovement {
   // Set by /api/public/stock-holds: the external order these units belong to
   // (e.g. "ed-sale-<id>" for an ElectroDarna seller order).
   reference String?
+  // Who made the change: App, ChatGPT, Claude, Electro Darna, Synchro… Null on older movements.
+  source    String?
   // Stock of `location` before and after the movement. Only set on movements recorded
   // through lib/stock-service.ts and the AI integration; null on older movements.
   previousQuantity Int?

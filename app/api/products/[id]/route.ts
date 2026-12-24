@@ -1,3 +1,4 @@
+import { randomUUID } from 'crypto'
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { requireAdmin, ApiError } from '@/lib/permissions'
@@ -5,11 +6,15 @@ import { uploadImage } from '@/lib/cloudinary'
 import { z } from 'zod'
 import { zodMessage } from '@/lib/zod-helper'
 import { apiHandler } from '@/lib/api-handler'
+import { assertCodesFree } from '@/lib/product-codes'
+import { INVENTORY_REFERENCE } from '@/lib/stock-references'
 
 const productSchema = z.object({
   name: z.string().min(1),
   sku: z.string().min(1),
   brand: z.string().optional().nullable(),
+  model: z.string().trim().max(60).optional().nullable().transform((v) => (v === '' ? null : v)),
+  barcode: z.string().trim().max(30).optional().nullable().transform((v) => (v === '' ? null : v)),
   basePrice: z.coerce.number().min(0),
   image: z.string().optional().nullable(),
   imageUrl: z.string().optional().nullable(),
@@ -25,10 +30,11 @@ export const PUT = apiHandler(async function PUT(request: NextRequest, { params 
   if (!parsed.success) {
     throw new ApiError(400, zodMessage(parsed.error))
   }
-  const { name, sku, brand, basePrice, image, imageUrl, quantity, warehouseQuantity } = parsed.data
+  const { name, sku, brand, model, barcode, basePrice, image, imageUrl, quantity, warehouseQuantity } = parsed.data
 
   const dup = await prisma.product.findFirst({ where: { sku, NOT: { id } } })
   if (dup) throw new ApiError(400, 'SKU already exists')
+  await assertCodesFree(prisma, { model, barcode }, id)
 
   const existing = await prisma.product.findUnique({ where: { id } })
   if (!existing) throw new ApiError(404, 'Product not found')
@@ -45,6 +51,8 @@ export const PUT = apiHandler(async function PUT(request: NextRequest, { params 
         name,
         sku,
         brand,
+        ...(model !== undefined ? { model } : {}),
+        ...(barcode !== undefined ? { barcode } : {}),
         basePrice,
         ...(finalImage !== undefined ? { imageUrl: finalImage } : {}),
         ...(quantity !== undefined ? { quantity } : {}),
@@ -67,6 +75,10 @@ export const PUT = apiHandler(async function PUT(request: NextRequest, { params 
           location: c.location,
           reason: 'Stock update from product edit',
           userId: session.id,
+          source: 'App',
+          reference: `${INVENTORY_REFERENCE}${randomUUID()}`,
+          previousQuantity: c.prev,
+          newQuantity: c.next,
         },
       })
     }

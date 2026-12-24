@@ -3,7 +3,7 @@ import { prisma } from '@/lib/prisma'
 import { ApiError } from '@/lib/permissions'
 import { audit } from '@/lib/mcp/audit'
 import { runStockTransaction } from '@/lib/stock-service'
-import { PURCHASE_REFERENCE } from '@/lib/stock-references'
+import { INVENTORY_REFERENCE, PURCHASE_REFERENCE } from '@/lib/stock-references'
 
 const BATCH_SIZE = 5
 
@@ -45,10 +45,12 @@ async function fetchExternalStock(skus: string[]): Promise<Map<string, number>> 
   return stock
 }
 
-/** Purchase movements the external system may not know yet. */
-async function purchasesSince(tx: Prisma.TransactionClient, productId: string, since: Date | null | undefined) {
+const LOCAL_ONLY = { OR: [PURCHASE_REFERENCE, INVENTORY_REFERENCE].map((startsWith) => ({ reference: { startsWith } })) }
+
+/** Invoices, counts and corrections the external system may not know yet. */
+async function localChangesSince(tx: Prisma.TransactionClient, productId: string, since: Date | null | undefined) {
   return tx.stockMovement.count({
-    where: { productId, reference: { startsWith: PURCHASE_REFERENCE }, ...(since ? { date: { gt: since } } : {}) },
+    where: { productId, ...LOCAL_ONLY, ...(since ? { date: { gt: since } } : {}) },
   })
 }
 
@@ -67,7 +69,7 @@ async function writeTotal(tx: Prisma.TransactionClient, p: SyncedProduct, total:
     await tx.stockMovement.create({
       data: {
         productId: p.id, quantity: x.next, type: 'ADJUSTMENT', location: x.location, userId,
-        reason: `${reason} (${x.prev} → ${x.next})`, previousQuantity: x.prev, newQuantity: x.next,
+        reason: `${reason} (${x.prev} → ${x.next})`, previousQuantity: x.prev, newQuantity: x.next, source: 'Synchro',
       },
     })
   }
@@ -85,9 +87,9 @@ async function syncProduct(seen: SyncedProduct, external: number, userId: string
     if (!p || p.quantity !== seen.quantity || p.warehouseQuantity !== seen.warehouseQuantity) return 'retry'
 
     const local = p.quantity + p.warehouseQuantity
-    const purchases = await purchasesSince(tx, p.id, state?.reconciledAt)
+    const localChanges = await localChangesSince(tx, p.id, state?.reconciledAt)
     if (external === local) {
-      if (purchases || state?.conflict) {
+      if (localChanges || state?.conflict) {
         // The external system caught up. Writing the product makes a simultaneous invoice conflict.
         await tx.product.update({ where: { id: p.id }, data: { quantity: p.quantity } })
         const data = { conflict: false, externalQuantity: external, localQuantity: local, reconciledAt: now }
@@ -95,7 +97,7 @@ async function syncProduct(seen: SyncedProduct, external: number, userId: string
       }
       return 'unchanged'
     }
-    if (purchases) {
+    if (localChanges) {
       const known = state?.conflict && state.externalQuantity === external && state.localQuantity === local
       if (!known) {
         const data = { conflict: true, externalQuantity: external, localQuantity: local }
@@ -115,7 +117,7 @@ async function syncProduct(seen: SyncedProduct, external: number, userId: string
 // stores. Each change is logged as an ADJUSTMENT movement whose quantity is the new
 // absolute stock of that location (same meaning as in /api/stock and /api/inventory/apply).
 //
-// A product that received (or gave back) goods through a purchase invoice is left alone
+// A product changed here by a purchase invoice, a count or a manual correction is left alone
 // until the external total agrees, or until an admin accepts the external total.
 export async function syncStockFromExternal(userId: string) {
   const products = await prisma.product.findMany({
@@ -126,11 +128,11 @@ export async function syncStockFromExternal(userId: string) {
     prisma.stockSyncState.findMany({ where: { conflict: true }, select: { id: true } }),
   ])
   const inConflict = new Set(states.map((s) => s.id))
-  const received = new Set(
-    (await prisma.stockMovement.findMany({ where: { reference: { startsWith: PURCHASE_REFERENCE } }, select: { productId: true }, distinct: ['productId'] })).map((m) => m.productId)
+  const changedHere = new Set(
+    (await prisma.stockMovement.findMany({ where: LOCAL_ONLY, select: { productId: true }, distinct: ['productId'] })).map((m) => m.productId)
   )
   const toCheck = products.filter(
-    (p) => external.has(p.sku) && (external.get(p.sku) !== p.quantity + p.warehouseQuantity || inConflict.has(p.id) || received.has(p.id))
+    (p) => external.has(p.sku) && (external.get(p.sku) !== p.quantity + p.warehouseQuantity || inConflict.has(p.id) || changedHere.has(p.id))
   )
 
   const count = { unchanged: 0, updated: 0, held: 0, retry: 0 }

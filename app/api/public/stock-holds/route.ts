@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { prisma } from '@/lib/prisma'
 import { ApiError } from '@/lib/permissions'
 import { apiHandler } from '@/lib/api-handler'
+import { runStockTransaction } from '@/lib/stock-service'
 
 // Lets other apps (electro-darna seller orders) take stock out and give it back.
 // Authenticated with `Authorization: Bearer $STOCK_SHARE_KEY`.
@@ -29,7 +29,7 @@ export const POST = apiHandler(async function POST(request: NextRequest) {
     throw new ApiError(400, 'quantity must be an integer >= 0')
   }
 
-  const result = await prisma.$transaction(async (tx) => {
+  const result = await runStockTransaction(async (tx) => {
     const product = await tx.product.findUnique({ where: { sku: sku.trim() } })
     if (!product) throw new ApiError(404, 'Unknown sku')
 
@@ -61,6 +61,7 @@ export const POST = apiHandler(async function POST(request: NextRequest) {
       { location: 'STORE' as const, units: fromStore },
       { location: 'WAREHOUSE' as const, units: fromWarehouse },
     ]
+    const before = { STORE: product.quantity, WAREHOUSE: product.warehouseQuantity }
     for (const part of parts) {
       if (part.units === 0) continue
       await tx.stockMovement.create({
@@ -71,6 +72,9 @@ export const POST = apiHandler(async function POST(request: NextRequest) {
           location: part.location,
           reason,
           reference: ref,
+          source: 'Electro Darna',
+          previousQuantity: before[part.location],
+          newQuantity: before[part.location] - part.units,
         },
       })
     }

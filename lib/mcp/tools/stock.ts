@@ -6,7 +6,8 @@ import { getPurchaseLines, loadProducts, productSummary, resolveProduct } from '
 import { getProductSales, stockValue } from '@/lib/mcp/sales-data'
 import { CURRENCY, LOCATION_NAMES, money, pageInfo, paginate } from '@/lib/mcp/format'
 import { addDays, lastDays, localDate, startOfDay } from '@/lib/mcp/time'
-import { confirmAdjustment, confirmTransfer, previewAdjustment, previewTransfer } from '@/lib/mcp/stock-operations'
+import { confirmInventory, pendingInventories, previewInventory } from '@/lib/mcp/inventory'
+import { confirmTransfer, previewTransfer } from '@/lib/mcp/stock-operations'
 import { cancelPreview } from '@/lib/mcp/previews'
 import { movementView } from '@/lib/mcp/tools/products'
 
@@ -15,6 +16,7 @@ const quantityIn = (p: Product, where: z.infer<typeof scopeOf>) =>
   where === 'STORE' ? p.quantity : where === 'WAREHOUSE' ? p.warehouseQuantity : p.quantity + p.warehouseQuantity
 const daysArg = (d: number) => z.number().int().min(1).max(365).default(d)
 const reasonArg = z.string().trim().min(3).max(200).describe('Why, in the user’s words. Ask if not given.')
+const changeArg = z.object({ action: z.enum(['SET', 'ADD', 'REMOVE']), quantity: z.number().int().min(0).max(100_000) })
 const previewIdArg = z.object({ previewId: z.string().min(1).max(100) })
 
 export const stockTools = [
@@ -187,7 +189,7 @@ export const stockTools = [
   defineTool({
     name: 'get_warehouse_stock',
     title: 'Stock par emplacement',
-    description: 'Products available in one location: WAREHOUSE (entrepôt, "الديبو") or STORE (magasins).',
+    description: 'Products available in one location: WAREHOUSE (entrepôt, "المخزن", "الديبو") or STORE (magasins, "المحل", "الحانوت").',
     input: z.object({ location: locationArg.default('WAREHOUSE'), ...pageArgs }),
     scopes: ['stock:read'],
     run: async ({ location, page, pageSize }, { principal, can }) => {
@@ -242,36 +244,58 @@ export const stockTools = [
   }),
 
   defineTool({
-    name: 'preview_stock_adjustment',
-    title: 'Préparer un ajustement de stock',
-    description: 'Step 1 of correcting the stock of products in one location after a count, loss or breakage. newQuantity is the real quantity now, not the difference. Stock is NOT modified.',
+    name: 'preview_inventory',
+    title: 'Préparer un inventaire',
+    description:
+      'Step 1 of a physical inventory or a stock correction, for one or many products. magasins = stores (المحل، الحانوت، الماگازان, l7anout). entrepot = warehouse (المخزن، الديبو، لمخزن, makhzen, dépôt). SET = exact quantity there now: "كاينين 3", "بقات وحدة" = 1, "بقاو جوج" = 2, "ما بقا والو / تسالا" = 0. ADD = "زيد 2", "دخلو 5". REMOVE = "نقص 1", "حيد جوج", "تهرسات وحدة". Fill only the locations the user named; the other one is never modified. If no location or no number was said, ask. Units going from one location to the other are a transfer, not this tool. A sale is not a REMOVE. Stock is NOT modified yet.',
     input: z.object({
-      location: locationArg,
-      reason: reasonArg,
-      items: z.array(z.object({ productId: z.string(), newQuantity: z.number().int().min(0).max(1_000_000) })).min(1).max(50),
+      items: z
+        .array(
+          z.object({
+            productId: z.string().describe('From identify_product or search_products, never guessed.'),
+            magasins: changeArg.optional().describe('Only if the user named the stores.'),
+            entrepot: changeArg.optional().describe('Only if the user named the warehouse.'),
+            userWords: z.string().trim().min(1).max(200).describe('What the user said for this product, word for word. The admin sees it next to the change.'),
+            model: z.string().trim().min(3).max(60).optional().describe('Model read on the label, to find the product next time. Only after the user confirmed that the label is this product.'),
+            barcode: z.string().trim().max(14).optional().describe('Barcode digits read on the label. Same condition.'),
+            replace: z.boolean().optional().describe('True if the user said this replaces an earlier change of the same product in this inventory.'),
+          })
+        )
+        .min(1)
+        .max(50),
+      addToPreviewId: z.string().max(100).optional().describe('previewId of the inventory in progress, to add products to it. A new previewId is returned and the approval starts again.'),
     }),
     scopes: ['stock:write'],
     effect: 'draft',
-    run: async (args, { principal }) => previewAdjustment(args, principal),
+    run: async (args, { principal }) => previewInventory(args, principal),
   }),
 
   defineTool({
-    name: 'confirm_stock_adjustment',
-    title: 'Appliquer l’ajustement',
-    description: 'Step 2: applies a previewed stock adjustment. Only after the user explicitly said yes. Refused if the stock changed since the preview.',
-    input: previewIdArg,
+    name: 'confirm_inventory',
+    title: 'Appliquer l’inventaire',
+    description: 'Step 2: applies a previewed inventory, all lines or none. Only after the user explicitly said yes. Refused if an exact count is outdated by a sale or an order. Safe to repeat.',
+    input: previewIdArg.extend({ acknowledgeWarnings: z.boolean().default(false).describe('True only if the user accepted the warnings that have requiresAcknowledgement.') }),
     scopes: ['stock:write'],
     effect: 'commit',
-    run: async ({ previewId }, { principal }) => {
-      const { result, alreadyProcessed } = await confirmAdjustment(previewId, principal)
+    run: async ({ previewId, acknowledgeWarnings }, { principal }) => {
+      const { result, alreadyProcessed } = await confirmInventory(previewId, acknowledgeWarnings, principal)
       return { ...(result as object), alreadyProcessed }
     },
   }),
 
   defineTool({
+    name: 'get_pending_inventories',
+    title: 'Inventaires en attente',
+    description: 'Inventories the user prepared but did not apply yet, and whether an admin approved them. Use it to continue one from another conversation.',
+    input: z.object({}),
+    scopes: ['stock:read'],
+    run: async (_args, { principal }) => pendingInventories(principal),
+  }),
+
+  defineTool({
     name: 'preview_warehouse_transfer',
     title: 'Préparer un transfert',
-    description: 'Step 1 of moving units between the warehouse and the stores. destination STORE = entrepôt → magasins, WAREHOUSE = magasins → entrepôt. Stock is NOT modified.',
+    description: 'Step 1 of moving units between the warehouse and the stores. destination STORE = entrepôt (المخزن، الديبو) → magasins (المحل، الحانوت), WAREHOUSE = the opposite. Stock is NOT modified.',
     input: z.object({
       destination: locationArg,
       reason: reasonArg,
@@ -298,10 +322,10 @@ export const stockTools = [
   defineTool({
     name: 'cancel_stock_preview',
     title: 'Annuler une opération de stock en attente',
-    description: 'Cancel a stock adjustment or transfer preview that was not confirmed. Stock is not modified.',
+    description: 'Cancel an inventory or transfer preview that was not confirmed. Stock is not modified.',
     input: previewIdArg,
     scopes: ['stock:write'],
     effect: 'draft',
-    run: async ({ previewId }, { principal }) => cancelPreview(previewId, ['STOCK_ADJUSTMENT', 'WAREHOUSE_TRANSFER'], principal.user.id),
+    run: async ({ previewId }, { principal }) => cancelPreview(previewId, ['INVENTORY', 'WAREHOUSE_TRANSFER'], principal.user.id),
   }),
 ]

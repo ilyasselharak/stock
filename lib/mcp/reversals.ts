@@ -4,7 +4,7 @@ import { getSettings } from '@/lib/mcp/config'
 import { ToolError } from '@/lib/mcp/errors'
 import { CURRENCY, LOCATION_NAMES, money } from '@/lib/mcp/format'
 import { isObjectId } from '@/lib/mcp/ids'
-import type { Principal } from '@/lib/mcp/oauth'
+import { sourceOf, type Principal } from '@/lib/mcp/oauth'
 import { confirmPreview, createPreview } from '@/lib/mcp/previews'
 import { ACTIVE_INVOICE } from '@/lib/mcp/purchase-status'
 import { PURCHASE_REFERENCE } from '@/lib/stock-references'
@@ -122,7 +122,7 @@ export async function confirmReversal(previewId: string, principal: Principal) {
       }
       const { product, movement } = await applyStockChange(tx, {
         productId: x.product.id, quantity: x.quantity, type: 'OUT', location: invoice.location,
-        reason: `Annulation facture ${invoice.invoiceNumber} : ${payload.reason}`, reference: `${PURCHASE_REFERENCE}${invoice.id}`, userId: principal.user.id,
+        reason: `Annulation facture ${invoice.invoiceNumber} : ${payload.reason}`, reference: `${PURCHASE_REFERENCE}${invoice.id}`, userId: principal.user.id, source: sourceOf(principal),
       })
       if (x.priceAfter !== x.priceBefore) await tx.product.update({ where: { id: x.product.id }, data: { basePrice: x.priceAfter } })
       updated.push({

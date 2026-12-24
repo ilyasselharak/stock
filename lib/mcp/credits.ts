@@ -10,7 +10,7 @@ import { phoneKey } from '@/lib/mcp/customers'
 import { ToolError } from '@/lib/mcp/errors'
 import { CURRENCY, money } from '@/lib/mcp/format'
 import { isObjectId } from '@/lib/mcp/ids'
-import type { Principal } from '@/lib/mcp/oauth'
+import { sourceOf, type Principal } from '@/lib/mcp/oauth'
 import { confirmPreview, createPreview } from '@/lib/mcp/previews'
 import { normalizeText } from '@/lib/mcp/search'
 import { localDate } from '@/lib/mcp/time'
@@ -246,7 +246,7 @@ export function confirmCreditSale(previewId: string, accepted: boolean, principa
     const p = row.payload as unknown as SalePayload
     acknowledged(p.acknowledge, accepted)
     refuseNewDuplicates(await similarSales(tx, p.customerId, p.items), p.knownDuplicates)
-    const sale = await refusable(() => createCreditSale(tx, { ...p, userId: principal.user.id }))
+    const sale = await refusable(() => createCreditSale(tx, { ...p, userId: principal.user.id, source: sourceOf(principal) }))
     return {
       status: 'CONFIRMED', creditSaleId: sale.id, totalPrice: sale.totalPrice, downPayment: sale.initialPayment,
       remaining: money(sale.totalPrice - sale.amountPaid), monthlyAmount: sale.monthlyAmount, installments: p.installments, stockUpdated: true, currency: CURRENCY,
@@ -425,7 +425,7 @@ export function confirmCorrection(previewId: string, principal: Principal) {
     await sameBalance(tx, p.creditSaleId, p.amountPaidBefore)
     const userId = principal.user.id
     if (p.action === 'REVERSE_SALE') {
-      const done = await refusable(() => reverseCreditSale(tx, { creditSaleId: p.creditSaleId, reason: p.reason, userId }))
+      const done = await refusable(() => reverseCreditSale(tx, { creditSaleId: p.creditSaleId, reason: p.reason, userId, source: sourceOf(principal) }))
       return { status: 'CONFIRMED', action: p.action, ...done, currency: CURRENCY }
     }
     const done = await refusable(() => correctCreditPayment(tx, { paymentId: p.paymentId!, newAmount: p.newAmount, reason: p.reason, userId }))

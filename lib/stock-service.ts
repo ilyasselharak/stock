@@ -14,7 +14,7 @@ export async function runStockTransaction<T>(fn: (tx: Tx) => Promise<T>): Promis
       return await prisma.$transaction(fn, { maxWait: 10_000, timeout: 30_000 })
     } catch (err) {
       if (attempt >= 8 || !isWriteConflict(err)) throw err
-      await new Promise((r) => setTimeout(r, Math.random() * 50 * attempt))
+      await new Promise((r) => setTimeout(r, Math.random() * Math.min(1500, 30 * 2 ** attempt)))
     }
   }
 }
@@ -35,6 +35,7 @@ export type StockChange = {
   location: StockLocation
   reason?: string | null
   reference?: string | null
+  source?: string | null
   userId: string
 }
 
@@ -44,7 +45,7 @@ export type StockChange = {
  * goes below 0. Must run in a transaction, so the stock checked is the stock changed.
  */
 export async function applyStockChange(tx: Tx, change: StockChange) {
-  const { productId, quantity, type, location, reason, reference, userId } = change
+  const { productId, quantity, type, location, reason, reference, source, userId } = change
   if (quantity <= 0 && type !== 'ADJUSTMENT') throw new ApiError(400, 'Quantity must be positive')
   if (quantity < 0) throw new ApiError(400, 'Quantity must not be negative')
 
@@ -87,6 +88,7 @@ export async function applyStockChange(tx: Tx, change: StockChange) {
       location,
       reason,
       ...(reference ? { reference } : {}),
+      source: source ?? 'App',
       previousQuantity: current,
       newQuantity: next,
       userId,

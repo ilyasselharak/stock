@@ -120,6 +120,7 @@ export const POST = apiHandler(async function POST(request: NextRequest) {
           location: 'STORE',
           reason: 'Sale',
           userId: session.id,
+          source: 'App',
         },
       })
     }

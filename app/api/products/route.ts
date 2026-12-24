@@ -5,11 +5,14 @@ import { uploadImage } from '@/lib/cloudinary'
 import { z } from 'zod'
 import { zodMessage } from '@/lib/zod-helper'
 import { apiHandler } from '@/lib/api-handler'
+import { assertCodesFree } from '@/lib/product-codes'
 
 const productSchema = z.object({
   name: z.string().min(1),
   sku: z.string().min(1),
   brand: z.string().optional().nullable(),
+  model: z.string().trim().max(60).optional().nullable().transform((v) => (v === '' ? null : v)),
+  barcode: z.string().trim().max(30).optional().nullable().transform((v) => (v === '' ? null : v)),
   basePrice: z.coerce.number().min(0),
   quantity: z.coerce.number().int().min(0).optional().default(0),
   warehouseQuantity: z.coerce.number().int().min(0).optional().default(0),
@@ -36,6 +39,8 @@ export const GET = apiHandler(async function GET(request: NextRequest) {
             { name: { contains: q } },
             { sku: { contains: q } },
             { brand: { contains: q } },
+            { model: { contains: q } },
+            { barcode: { contains: q } },
           ],
         }
       : {}),
@@ -63,10 +68,11 @@ export const POST = apiHandler(async function POST(request: NextRequest) {
   if (!parsed.success) {
     throw new ApiError(400, zodMessage(parsed.error))
   }
-  const { name, sku, brand, basePrice, quantity, warehouseQuantity, image, imageUrl } = parsed.data
+  const { name, sku, brand, model, barcode, basePrice, quantity, warehouseQuantity, image, imageUrl } = parsed.data
 
   const existing = await prisma.product.findUnique({ where: { sku } })
   if (existing) throw new ApiError(400, 'SKU already exists')
+  await assertCodesFree(prisma, { model, barcode })
 
   let finalImage = imageUrl || null
   if (image) {
@@ -74,7 +80,7 @@ export const POST = apiHandler(async function POST(request: NextRequest) {
   }
 
   const product = await prisma.product.create({
-    data: { name, brand, sku, basePrice, imageUrl: finalImage, quantity, warehouseQuantity },
+    data: { name, brand, sku, model, barcode, basePrice, imageUrl: finalImage, quantity, warehouseQuantity },
   })
   return NextResponse.json(product, { status: 201 })
 })

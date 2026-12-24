@@ -85,6 +85,20 @@ The data covers 150 days: 18 products, 3 suppliers, 5 invoices, 8 customers, 9 c
 | Ajoute Karim Test, 0600000104 | Refused: this phone belongs to Khadija |
 | بعت لKarim فران Itimat 45L ب 720، تسبيق 120، 200 فالشهر | Asks for the customer if needed, then shows due dates and stock |
 
+### Inventory
+
+| Ask | Expected |
+|---|---|
+| WW70T4020EE، بقات وحدة فالمخزن | Samsung 7kg: Entrepôt → 1, Magasins not modified |
+| DK-105، كاينين 3 فالمحل و 2 فالمخزن، و LG-300 زيد جوج فالمحل | Two products, three changes, one approval |
+| DK-105 بقات وحدة | Asks where |
+| ثلاجة LG بقات وحدة فالمحل | Asks which one: 300L or 420L |
+| WW70T4020EE/MF, 2 فالمحل | Asks whether it is the Samsung 7kg: the code is not identical |
+
+**With your own photos:** the test products are invented, so real labels will not match them. First add 5 to 10 of your real products on the staging *Produits* page, with the same names and references as in your shop. Leave *Modèle* and *Code-barres* empty for some of them, to see how the assistant asks and then remembers. Try a sharp label, a blurred one, and a product that you did not add.
+
+### Invoices
+
 Send the sample invoices from [staging/invoices](staging/invoices):
 
 | File | Expected |
@@ -100,6 +114,8 @@ Before each approval, check that the assistant is refused when you ask it to con
 
 - [ ] ChatGPT connects, and lists only the permitted tools.
 - [ ] Nothing can be confirmed before its approval.
+- [ ] Your own label photos find the right product, or ask. None picks a wrong one.
+- [ ] Only the locations you named have changed.
 - [ ] Your own invoice photos give the right products, quantities and prices.
 - [ ] Reversing an invoice and a credit sale restores stock and balances.
 - [ ] Revoking the connection stops ChatGPT at once.
