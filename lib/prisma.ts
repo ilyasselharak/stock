@@ -1,4 +1,7 @@
 import { PrismaClient } from '@prisma/client'
+import { checkDatabase } from './environment'
+
+checkDatabase()
 
 const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient }
 

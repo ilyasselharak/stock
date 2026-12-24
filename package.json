@@ -8,6 +8,8 @@
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run",
+    "staging:local": "node scripts/staging-local.mjs",
+    "staging:seed": "node scripts/staging-seed.mjs",
     "postinstall": "prisma generate"
   },
   "dependencies": {
