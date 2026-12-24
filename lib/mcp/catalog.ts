@@ -4,6 +4,7 @@ import type { Scope } from '@/lib/mcp/scopes'
 import { ToolError } from '@/lib/mcp/errors'
 import { isObjectId } from '@/lib/mcp/ids'
 import { searchProducts } from '@/lib/mcp/search'
+import { ACTIVE_INVOICE } from '@/lib/mcp/purchase-status'
 import { LOCATION_NAMES, money, percent } from '@/lib/mcp/format'
 
 // The catalog is small (the inventory page already loads all of it), and searching it in
@@ -103,7 +104,7 @@ export async function getPurchaseLines(where: { productIds?: string[]; supplierI
   const items = await prisma.purchaseInvoiceItem.findMany({
     where: {
       ...(where.productIds ? { productId: { in: where.productIds } } : {}),
-      ...(where.supplierId ? { invoice: { is: { supplierId: where.supplierId } } } : {}),
+      invoice: { is: { ...ACTIVE_INVOICE, ...(where.supplierId ? { supplierId: where.supplierId } : {}) } },
     },
     include: { invoice: { include: { supplier: true } } },
   })

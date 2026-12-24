@@ -9,8 +9,10 @@ export const SCOPES = [
   'suppliers:read',
   'reports:read',
   'financial:read',
+  'credits:read',
   'stock:write',
   'purchases:write',
+  'credits:write',
 ] as const
 
 export type Scope = (typeof SCOPES)[number]
@@ -18,11 +20,11 @@ export type Scope = (typeof SCOPES)[number]
 // What a user gets when an admin first authorizes them: read-only, nothing financial.
 export const DEFAULT_SCOPES: Scope[] = ['products:read', 'prices:read', 'stock:read']
 
-// Purchase costs, supplier terms, turnover, profit.
-export const SENSITIVE_SCOPES: Scope[] = ['costs:read', 'purchases:read', 'suppliers:read', 'reports:read', 'financial:read']
+// Purchase costs, supplier terms, turnover, profit, customers' names, phones and debts.
+export const SENSITIVE_SCOPES: Scope[] = ['costs:read', 'purchases:read', 'suppliers:read', 'reports:read', 'financial:read', 'credits:read']
 
 // Like everywhere else in the app, only admins can change data.
-export const WRITE_SCOPES: Scope[] = ['stock:write', 'purchases:write']
+export const WRITE_SCOPES: Scope[] = ['stock:write', 'purchases:write', 'credits:write']
 
 export const SCOPE_LABELS: Record<Scope, { fr: string; ar: string }> = {
   'products:read': { fr: 'Voir les produits', ar: 'عرض المنتجات' },
@@ -33,8 +35,10 @@ export const SCOPE_LABELS: Record<Scope, { fr: string; ar: string }> = {
   'suppliers:read': { fr: 'Voir les fournisseurs', ar: 'عرض الموردين' },
   'reports:read': { fr: 'Voir les ventes et le chiffre d’affaires', ar: 'عرض المبيعات ورقم المعاملات' },
   'financial:read': { fr: 'Voir les bénéfices et les marges', ar: 'عرض الأرباح والهوامش' },
+  'credits:read': { fr: 'Voir les clients, crédits et paiements', ar: 'عرض الزبائن والكريدي والدفعات' },
   'stock:write': { fr: 'Ajuster et transférer le stock', ar: 'تعديل ونقل المخزون' },
-  'purchases:write': { fr: 'Enregistrer des factures d’achat (augmente le stock)', ar: 'تسجيل فواتير الشراء (يزيد المخزون)' },
+  'purchases:write': { fr: 'Enregistrer et annuler des factures d’achat (modifie le stock)', ar: 'تسجيل وإلغاء فواتير الشراء (يغير المخزون)' },
+  'credits:write': { fr: 'Enregistrer et corriger ventes à crédit et paiements', ar: 'تسجيل وتصحيح مبيعات الكريدي والدفعات' },
 }
 
 export function isScope(value: string): value is Scope {

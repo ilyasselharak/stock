@@ -2,6 +2,7 @@ import { createHash, randomBytes } from 'crypto'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
 import { SCOPES, type Scope } from '@/lib/mcp/scopes'
+import { TOOLS } from '@/lib/mcp/server'
 import { isLoopback, matchesRedirect } from '@/lib/mcp/oauth'
 import { sha256 } from '@/lib/mcp/ids'
 import * as mcp from '@/app/api/mcp/route'
@@ -107,7 +108,7 @@ describe('OAuth', () => {
 
     const client = await mcpClient(tokens.access_token)
     const { tools } = await client.listTools()
-    expect(tools).toHaveLength(38)
+    expect(tools).toHaveLength(TOOLS.length)
     const byName = Object.fromEntries(tools.map((t) => [t.name, t]))
     expect(byName.search_products.annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false, openWorldHint: false })
     expect(byName.confirm_purchase_invoice.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: true, idempotentHint: true })
@@ -129,7 +130,7 @@ describe('OAuth', () => {
       'io.modelcontextprotocol/protocolVersion': '2026-07-28', 'io.modelcontextprotocol/clientInfo': { name: 't', version: '1' }, 'io.modelcontextprotocol/clientCapabilities': {},
     } } }, { 'mcp-protocol-version': '2026-07-28', 'mcp-method': 'tools/list' })
     expect(res.status).toBe(200)
-    expect((await res.json()).result.tools).toHaveLength(38)
+    expect((await res.json()).result.tools).toHaveLength(TOOLS.length)
   })
 
   it('uses a code once, and revokes everything if it is replayed', async () => {

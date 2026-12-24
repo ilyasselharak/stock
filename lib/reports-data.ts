@@ -1,4 +1,5 @@
 import { prisma } from '@/lib/prisma'
+import { ACTIVE_CREDIT } from '@/lib/credit-service'
 
 export async function getReportData(period: string) {
   const now = new Date()
@@ -20,7 +21,7 @@ export async function getReportData(period: string) {
       },
     }),
     prisma.creditSale.findMany({
-      where: Object.keys(dateFilter).length ? { createdAt: dateFilter } : {},
+      where: { ...where, ...ACTIVE_CREDIT },
       include: { customer: true, payments: true },
     }),
     prisma.payment.findMany({

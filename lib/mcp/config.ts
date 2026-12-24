@@ -2,6 +2,8 @@ import { prisma } from '@/lib/prisma'
 
 export const MCP_PATH = '/api/mcp'
 export const PREVIEW_TTL_MS = 30 * 60 * 1000
+// Longer when an admin has to approve it first.
+export const APPROVAL_PREVIEW_TTL_MS = 24 * 60 * 60 * 1000
 export const ACCESS_TOKEN_TTL_MS = 60 * 60 * 1000
 export const REFRESH_TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000
 export const AUTH_CODE_TTL_MS = 5 * 60 * 1000
@@ -58,8 +60,8 @@ export type McpSettingsValue = {
 
 export const DEFAULT_SETTINGS: McpSettingsValue = {
   enabled: false,
-  requireDashboardApproval: false,
-  costMethod: 'LAST_PRICE',
+  requireDashboardApproval: true,
+  costMethod: 'WEIGHTED_AVERAGE',
   costBasis: 'TTC',
   priceAlertPercent: 20,
 }

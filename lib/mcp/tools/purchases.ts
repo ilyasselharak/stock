@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma'
 import { defineTool, dateArg, pageArgs, productArgs } from '@/lib/mcp/tool'
 import { confirmInvoice, findSuppliers, invoiceSchema, previewInvoice } from '@/lib/mcp/purchases'
 import { cancelPreview } from '@/lib/mcp/previews'
+import { confirmReversal, previewReversal } from '@/lib/mcp/reversals'
 import { resolveProduct } from '@/lib/mcp/catalog'
 import { ToolError } from '@/lib/mcp/errors'
 import { isObjectId } from '@/lib/mcp/ids'
@@ -47,11 +48,35 @@ export const purchaseTools = [
   defineTool({
     name: 'cancel_invoice_preview',
     title: 'Annuler une facture en attente',
-    description: 'Cancel an invoice preview that was not confirmed. Stock is not modified. A confirmed invoice cannot be cancelled here.',
+    description: 'Cancel an invoice or invoice reversal preview that was not confirmed. Stock is not modified. For an invoice already recorded, use preview_invoice_reversal.',
     input: z.object({ previewId: z.string().min(1).max(100) }),
     scopes: ['purchases:write'],
     effect: 'draft',
-    run: async ({ previewId }, { principal }) => cancelPreview(previewId, ['PURCHASE_INVOICE'], principal.user.id),
+    run: async ({ previewId }, { principal }) => cancelPreview(previewId, ['PURCHASE_INVOICE', 'INVOICE_REVERSAL'], principal.user.id),
+  }),
+
+  defineTool({
+    name: 'preview_invoice_reversal',
+    title: 'Préparer l’annulation d’une facture enregistrée',
+    description:
+      'Step 1 of undoing a purchase invoice recorded by mistake or with errors. Shows the units that will leave the stock and the purchase prices after it; nothing is modified. The invoice stays in the history as reversed. To correct an invoice: reverse it, then record the right one with the same number.',
+    input: z.object({ invoiceId: z.string().describe('From list_purchase_invoices.'), reason: z.string().trim().min(3).max(200).describe('Why, in the user’s words. Ask if not given.') }),
+    scopes: ['purchases:write'],
+    effect: 'draft',
+    run: async ({ invoiceId, reason }, { principal }) => previewReversal(invoiceId, reason, principal),
+  }),
+
+  defineTool({
+    name: 'confirm_invoice_reversal',
+    title: 'Annuler la facture enregistrée',
+    description: 'Step 2: undoes a recorded invoice as previewed. Only after the user explicitly said yes.',
+    input: z.object({ previewId: z.string().min(1).max(100) }),
+    scopes: ['purchases:write'],
+    effect: 'commit',
+    run: async ({ previewId }, { principal }) => {
+      const { result, alreadyProcessed } = await confirmReversal(previewId, principal)
+      return { ...(result as object), alreadyProcessed }
+    },
   }),
 
   defineTool({
@@ -70,6 +95,9 @@ export const purchaseTools = [
         discount: x.discount,
         notes: x.notes,
         recordedBy: user?.name ?? null,
+        costRule: { method: x.costMethod, basis: x.costBasis },
+        reversedAt: x.reversedAt,
+        reversalReason: x.reversalReason,
         documentAttached: Boolean(x.documentId),
         items: x.items.map((i) => ({
           productId: i.productId, productName: i.productName, descriptionOnInvoice: i.description, supplierReference: i.supplierReference, barcode: i.barcode,
@@ -83,7 +111,7 @@ export const purchaseTools = [
   defineTool({
     name: 'list_purchase_invoices',
     title: 'Chercher des factures d’achat',
-    description: 'Search recorded purchase invoices by supplier, product, invoice number, date range and total TTC, newest first.',
+    description: 'Search recorded purchase invoices by supplier, product, invoice number, date range and total TTC, newest first. Reversed invoices are left out unless status says otherwise.',
     input: z.object({
       supplier: z.string().trim().max(150).optional().describe('Supplier name or supplierId.'),
       ...productArgs,
@@ -92,6 +120,7 @@ export const purchaseTools = [
       to: dateArg.optional(),
       minAmount: z.number().min(0).optional(),
       maxAmount: z.number().min(0).optional(),
+      status: z.enum(['CONFIRMED', 'REVERSED', 'ALL']).default('CONFIRMED'),
       ...pageArgs,
     }),
     scopes: ['purchases:read'],
@@ -99,6 +128,7 @@ export const purchaseTools = [
       const supplierIds = a.supplier ? (isObjectId(a.supplier) ? [a.supplier] : (await findSuppliers(a.supplier)).map((s) => s.id)) : null
       const product = a.productId || a.query ? await resolveProduct(a) : null
       const where = {
+        ...(a.status === 'ALL' ? {} : { status: a.status }),
         ...(supplierIds ? { supplierId: { in: supplierIds } } : {}),
         ...(product ? { items: { some: { productId: product.id } } } : {}),
         ...(a.invoiceNumber ? { invoiceNumber: { contains: a.invoiceNumber, mode: 'insensitive' as const } } : {}),
@@ -114,9 +144,10 @@ export const purchaseTools = [
   }),
 ]
 
-function invoiceView(x: { id: string; invoiceNumber: string; invoiceDate: Date; createdAt: Date; location: 'STORE' | 'WAREHOUSE'; totalHT: number; totalTVA: number; totalTTC: number; supplier: { id: string; name: string } }) {
+function invoiceView(x: { id: string; status: string; invoiceNumber: string; invoiceDate: Date; createdAt: Date; location: 'STORE' | 'WAREHOUSE'; totalHT: number; totalTVA: number; totalTTC: number; supplier: { id: string; name: string } }) {
   return {
     invoiceId: x.id,
+    status: x.status,
     invoiceNumber: x.invoiceNumber,
     invoiceDate: x.invoiceDate.toISOString().slice(0, 10),
     recordedAt: x.createdAt,

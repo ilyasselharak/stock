@@ -6,6 +6,7 @@ import { useI18n } from '@/lib/i18n'
 import { useToast } from '@/components/toast'
 import { Button, EmptyState, LoadingScreen, Modal, Pagination, Select } from '@/components/ui'
 import { PageHeader } from '@/components/page-header'
+import { InvoicesTab } from '@/components/ai-invoices'
 import { DEFAULT_SCOPES, SCOPES, SCOPE_LABELS, SENSITIVE_SCOPES, WRITE_SCOPES, type Scope } from '@/lib/mcp/scopes'
 
 type Settings = {
@@ -26,7 +27,7 @@ type Preview = {
   documentId: string | null
   approvedAt: string | null
   expiresAt: string
-  summary: { totalTTC?: number; reason?: string; warnings?: string[]; products: PreviewProduct[] }
+  summary: { totalTTC?: number; reason?: string; note?: string; amounts?: Record<string, number>; warnings?: string[]; products?: PreviewProduct[] }
 }
 type Overview = {
   endpoint: string
@@ -40,7 +41,7 @@ type Overview = {
 type Log = { id: string; category: string; action: string; status: 'OK' | 'DENIED' | 'ERROR'; userName: string | null; clientName: string | null; details: unknown; error: string | null; date: string }
 type Check = { key: string; ok: boolean; detail?: string }
 
-const TABS = ['aiOverview', 'aiPermissions', 'aiApps', 'aiApprovals', 'aiJournal'] as const
+const TABS = ['aiOverview', 'aiPermissions', 'aiApps', 'aiApprovals', 'aiInvoices', 'aiJournal'] as const
 const LOG_FILTERS = ['all', 'changes', 'connections', 'failures'] as const
 const CARD = 'rounded-2xl border border-slate-200 bg-white p-5'
 const BADGE = 'inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium'
@@ -121,6 +122,7 @@ export default function AiIntegrationsManager() {
           {tab === 'aiPermissions' && <PermissionsTab users={data.users} send={send} />}
           {tab === 'aiApps' && <AppsTab grants={data.grants} send={send} />}
           {tab === 'aiApprovals' && <ApprovalsTab previews={data.previews} settings={data.settings} send={send} />}
+          {tab === 'aiInvoices' && <InvoicesTab />}
           {tab === 'aiJournal' && <JournalTab />}
         </>
       )}
@@ -222,8 +224,8 @@ function OverviewTab({ data, send }: { data: Overview; send: Send }) {
         <h2 className="text-sm font-semibold text-slate-700">{t('aiRules')}</h2>
         <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
           <Select label={t('aiCostMethod')} value={settings.costMethod} disabled={busy} onChange={(v) => update({ costMethod: v })}>
-            <option value="LAST_PRICE">{t('aiCost_LAST_PRICE')}</option>
             <option value="WEIGHTED_AVERAGE">{t('aiCost_WEIGHTED_AVERAGE')}</option>
+            <option value="LAST_PRICE">{t('aiCost_LAST_PRICE')}</option>
             <option value="NONE">{t('aiCost_NONE')}</option>
           </Select>
           <Select label={t('aiCostBasis')} value={settings.costBasis} disabled={busy} onChange={(v) => update({ costBasis: v })}>
@@ -234,6 +236,7 @@ function OverviewTab({ data, send }: { data: Overview; send: Send }) {
             {[...new Set([5, 10, 20, 30, 50, settings.priceAlertPercent])].sort((a, b) => a - b).map((n) => <option key={n} value={n}>{n} %</option>)}
           </Select>
         </div>
+        <p className={`mt-3 text-sm ${settings.costBasis === 'HT' ? 'text-amber-700' : 'text-slate-500'}`}>{t(`aiCostBasisHint_${settings.costBasis}`)}</p>
         <label className="mt-4 flex items-start gap-3 text-sm text-slate-700">
           <input
             type="checkbox"
@@ -385,11 +388,22 @@ function ApprovalsTab({ previews, settings, send }: { previews: Preview[]; setti
               <p className="text-xs text-slate-500">
                 {p.userName ?? '—'} · {t('aiExpires')} {formatDateTime(p.expiresAt)}
                 {p.summary.reason && <> · <span dir="auto">{p.summary.reason}</span></>}
+                {p.summary.note && <> · <span dir="auto">{p.summary.note}</span></>}
               </p>
             </div>
             {p.summary.totalTTC !== undefined && <p className="text-sm font-semibold text-slate-900">{formatMoney(p.summary.totalTTC)} TTC</p>}
           </div>
-          <div className="mt-3 overflow-x-auto">
+          {p.summary.amounts && (
+            <dl className="mt-3 grid grid-cols-2 gap-3 rounded-xl bg-slate-50 p-4 sm:grid-cols-4">
+              {Object.entries(p.summary.amounts).map(([k, v]) => (
+                <div key={k}>
+                  <dt className="text-xs text-slate-500">{t(`aiAmount_${k}`)}</dt>
+                  <dd className="text-sm font-semibold text-slate-900">{formatMoney(v)}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+          {!!p.summary.products?.length && <div className="mt-3 overflow-x-auto">
             <table className="w-full min-w-[480px] text-sm">
               <thead>
                 <tr className="border-b border-slate-200 text-start text-xs text-slate-500">
@@ -399,7 +413,7 @@ function ApprovalsTab({ previews, settings, send }: { previews: Preview[]; setti
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {p.summary.products.map((x) => (
+                {p.summary.products!.map((x) => (
                   <tr key={x.sku}>
                     <td className="py-2 text-slate-800" dir="auto">{x.name}</td>
                     <td className="whitespace-nowrap py-2 ps-4 text-end text-slate-600"><span dir="ltr">{x.currentStock} → <span className="font-semibold text-slate-900">{x.projectedStock}</span></span></td>
@@ -410,7 +424,7 @@ function ApprovalsTab({ previews, settings, send }: { previews: Preview[]; setti
                 ))}
               </tbody>
             </table>
-          </div>
+          </div>}
           {!!p.summary.warnings?.length && (
             <ul className="mt-3 list-disc space-y-1 rounded-xl bg-amber-50 py-3 pe-4 ps-8 text-sm text-amber-800">
               {p.summary.warnings.map((w) => <li key={w}>{t(`aiWarn_${w}`)}</li>)}

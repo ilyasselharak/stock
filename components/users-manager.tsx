@@ -187,7 +187,7 @@ export default function UsersManager({ currentUserId }: { currentUserId: string 
             value={form.password}
             onChange={(v) => setForm((f) => ({ ...f, password: v }))}
             required={!editing}
-            hint={editing ? 'Laisser vide pour conserver' : 'Min 6 caractères'}
+            hint={editing ? 'Laisser vide pour conserver' : 'Min 10 caractères'}
           />
           <Select label={t('role')} value={form.role} onChange={(v) => setForm((f) => ({ ...f, role: v as 'ADMIN' | 'STAFF' }))}>
             <option value="STAFF">{t('staff')}</option>

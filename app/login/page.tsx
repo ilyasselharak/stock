@@ -13,6 +13,11 @@ function destination() {
   return target.origin === window.location.origin ? target.href : '/dashboard'
 }
 
+const ERRORS: Record<string, string> = {
+  TOO_MANY_ATTEMPTS: 'Trop de tentatives. Réessayez dans quelques minutes.',
+  PASSWORD_PUBLISHED: 'Ce mot de passe n’est plus accepté car il a été rendu public. Demandez à un administrateur de le changer.',
+}
+
 export default function LoginPage() {
   const router = useRouter()
   const [email, setEmail] = useState('')
@@ -31,7 +36,7 @@ export default function LoginPage() {
     })
     setLoading(false)
     if (res?.error) {
-      setError('Email ou mot de passe invalide')
+      setError(ERRORS[res.error] ?? 'Email ou mot de passe invalide')
       return
     }
     router.push(destination())

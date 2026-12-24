@@ -14,6 +14,7 @@ import {
   SearchInput,
 } from '@/components/ui'
 import { PageHeader } from '@/components/page-header'
+import { StockSyncConflicts } from '@/components/stock-sync-conflicts'
 import { signOut } from 'next-auth/react'
 
 type Product = {
@@ -207,6 +208,7 @@ export default function ProductsManager({ isAdmin }: { isAdmin: boolean }) {
     setDeleteLoading(false)
   }
 
+  const [syncVersion, setSyncVersion] = useState(0)
   async function syncStock() {
     setSyncing(true)
     try {
@@ -217,6 +219,7 @@ export default function ProductsManager({ isAdmin }: { isAdmin: boolean }) {
         return
       }
       toast(`${t('stockSynced')}: ${data.updated}/${data.checked}`)
+      setSyncVersion((v) => v + 1)
       fetchProducts(search, page, stockFilter, location)
     } finally {
       setSyncing(false)
@@ -239,6 +242,8 @@ export default function ProductsManager({ isAdmin }: { isAdmin: boolean }) {
           ) : undefined
         }
       />
+
+      {isAdmin && <StockSyncConflicts version={syncVersion} onChange={() => fetchProducts(search, page, stockFilter, location)} />}
 
       <div className="mb-4 inline-flex rounded-xl border border-slate-200 bg-white p-1">
         {(['STORE', 'WAREHOUSE'] as const).map((l) => (

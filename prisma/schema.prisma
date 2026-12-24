@@ -117,6 +117,11 @@ model CreditSale {
 
   payments Payment[]
   items    CreditSaleItem[]
+
+  // Set when the sale was reversed: goods are back in stock and it no longer counts anywhere.
+  reversedAt     DateTime?
+  reversedById   String?   @db.ObjectId
+  reversalReason String?
 }
 
 model CreditSaleItem {
@@ -128,6 +133,10 @@ model CreditSaleItem {
   quantity     Int
   price        Float
   total        Float
+  // Purchase cost of one unit when it was sold, and the gross profit of the line.
+  // Null on older sales, or when the product had no purchase price.
+  unitCost     Float?
+  profit       Float?
 }
 
 model Payment {
@@ -139,6 +148,11 @@ model Payment {
   date        DateTime  @default(now())
   userId      String?    @db.ObjectId
   user        User?      @relation(fields: [userId], references: [id])
+  // DOWN_PAYMENT | INSTALLMENT | REVERSAL. Null on older payments.
+  // A payment is never deleted: a REVERSAL has the opposite amount and points to it.
+  kind        String?
+  reversesId  String?   @db.ObjectId
+  reason      String?
 }
 
 model StockMovement {
@@ -181,7 +195,7 @@ model Supplier {
 }
 
 model PurchaseInvoice {
-  // Derived from supplier + normalized invoice number: an invoice can't be booked twice.
+  // Derived from supplier + normalized invoice number + revision: an invoice can't be booked twice.
   id                String        @id @map("_id") @db.ObjectId
   supplierId        String        @db.ObjectId
   supplier          Supplier      @relation(fields: [supplierId], references: [id])
@@ -200,6 +214,16 @@ model PurchaseInvoice {
   previewId         String
   userId            String        @db.ObjectId
   createdAt         DateTime      @default(now())
+  // Cost rule applied, needed to undo it.
+  costMethod        String
+  costBasis         String
+  // CONFIRMED | REVERSED. A reversed invoice stays here; the corrected one is a new
+  // document with the same number and the next revision.
+  status            String        @default("CONFIRMED")
+  revision          Int           @default(0)
+  reversedAt        DateTime?
+  reversedById      String?       @db.ObjectId
+  reversalReason    String?
 
   items PurchaseInvoiceItem[]
 
@@ -248,6 +272,19 @@ model PurchaseDocument {
   createdAt    DateTime @default(now())
 }
 
+// What the external stock synchronization (STOCK_API_URL) must not overwrite. The id is the
+// product's id.
+model StockSyncState {
+  id               String    @id @map("_id") @db.ObjectId
+  // True while the external total ignores goods recorded here with a purchase invoice.
+  conflict         Boolean   @default(false)
+  externalQuantity Int?
+  localQuantity    Int?
+  // Purchase movements up to this date are known to the external system.
+  reconciledAt     DateTime?
+  updatedAt        DateTime  @updatedAt
+}
+
 // ---------------------------------------------------------------------------
 // AI integration (MCP server): settings, permissions, OAuth, previews, audit
 // ---------------------------------------------------------------------------
@@ -257,9 +294,9 @@ model McpSettings {
   id                       String   @id @map("_id")
   enabled                  Boolean  @default(false)
   // Writes also need an admin's approval in the dashboard before they can be confirmed.
-  requireDashboardApproval Boolean  @default(false)
-  // How a purchase changes Product.basePrice: LAST_PRICE | WEIGHTED_AVERAGE | NONE
-  costMethod               String   @default("LAST_PRICE")
+  requireDashboardApproval Boolean  @default(true)
+  // How a purchase changes Product.basePrice: WEIGHTED_AVERAGE (CUMP) | LAST_PRICE | NONE
+  costMethod               String   @default("WEIGHTED_AVERAGE")
   // Which unit cost is stored in basePrice: TTC | HT
   costBasis                String   @default("TTC")
   // A purchase price moving more than this (%) must be acknowledged.
@@ -328,7 +365,7 @@ model McpToken {
 // A prepared write waiting for confirmation. Nothing is changed until it is confirmed.
 model McpPreview {
   id           String    @id @map("_id")
-  // PURCHASE_INVOICE | STOCK_ADJUSTMENT | WAREHOUSE_TRANSFER
+  // See PreviewKind in lib/mcp/previews.ts
   kind         String
   // PENDING | CONFIRMED | CANCELLED (expiry is expiresAt)
   status       String    @default("PENDING")

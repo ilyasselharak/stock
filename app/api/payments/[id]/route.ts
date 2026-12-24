@@ -1,9 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { prisma } from '@/lib/prisma'
 import { requireAdmin, ApiError } from '@/lib/permissions'
 import { z } from 'zod'
 import { zodMessage } from '@/lib/zod-helper'
 import { apiHandler } from '@/lib/api-handler'
+import { creditStatus, isReversed } from '@/lib/credit-service'
+import { audit } from '@/lib/mcp/audit'
+import { runStockTransaction } from '@/lib/stock-service'
 
 const paymentSchema = z.object({
   amount: z.coerce.number().positive(),
@@ -12,7 +14,7 @@ const paymentSchema = z.object({
 type Context = { params: Promise<{ id: string }> }
 
 export const PUT = apiHandler(async function PUT(request: NextRequest, ctx: Context) {
-  await requireAdmin()
+  const session = await requireAdmin()
   const { id } = await ctx.params
   if (!id) {
     return NextResponse.json({ error: 'Missing payment ID' }, { status: 400 })
@@ -22,48 +24,34 @@ export const PUT = apiHandler(async function PUT(request: NextRequest, ctx: Cont
   const parsed = paymentSchema.safeParse(body)
   if (!parsed.success) throw new ApiError(400, zodMessage(parsed.error))
 
-  const payment = await prisma.payment.findUnique({
-    where: { id },
-    include: { creditSale: true },
-  })
-  if (!payment) {
-    return NextResponse.json({ error: 'Payment not found' }, { status: 404 })
-  }
+  const { amount: newAmount } = parsed.data
+  await runStockTransaction(async (tx) => {
+    const payment = await tx.payment.findUnique({ where: { id }, include: { creditSale: true } })
+    if (!payment) throw new ApiError(404, 'Payment not found')
+    const { creditSale } = payment
+    const payments = await tx.payment.findMany({ where: { creditSaleId: creditSale.id }, orderBy: { date: 'asc' } })
+    if (creditSale.reversedAt || payment.kind === 'REVERSAL' || isReversed(payment, payments)) {
+      throw new ApiError(409, 'This payment was reversed and cannot be edited')
+    }
 
-  const creditSale = payment.creditSale
-  const newAmountPaid = creditSale.amountPaid - payment.amount + parsed.data.amount
-  if (newAmountPaid > creditSale.totalPrice) {
-    throw new ApiError(400, 'Payment exceeds remaining balance')
-  }
+    const newAmountPaid = creditSale.amountPaid - payment.amount + newAmount
+    if (newAmountPaid > creditSale.totalPrice) throw new ApiError(400, 'Payment exceeds remaining balance')
 
-  const status =
-    newAmountPaid <= 0 ? 'UNPAID' : newAmountPaid >= creditSale.totalPrice ? 'COMPLETED' : 'PARTIALLY_PAID'
-
-  const payments = await prisma.payment.findMany({
-    where: { creditSaleId: creditSale.id },
-    orderBy: { date: 'asc' },
-  })
-
-  const updates: { id: string; amount: number; remaining: number }[] = []
-  let runningRemaining = creditSale.totalPrice
-  for (const p of payments) {
-    const amount = p.id === id ? parsed.data.amount : p.amount
-    runningRemaining = Math.max(0, runningRemaining - amount)
-    updates.push({ id: p.id, amount, remaining: runningRemaining })
-  }
-
-  await prisma.$transaction([
-    prisma.creditSale.update({
+    let remaining = creditSale.totalPrice
+    for (const p of payments) {
+      const amount = p.id === id ? newAmount : p.amount
+      remaining = Math.max(0, remaining - amount)
+      await tx.payment.update({ where: { id: p.id }, data: { amount, remaining } })
+    }
+    await tx.creditSale.update({
       where: { id: creditSale.id },
-      data: { amountPaid: newAmountPaid, status },
-    }),
-    ...updates.map((u) =>
-      prisma.payment.update({
-        where: { id: u.id },
-        data: { amount: u.amount, remaining: u.remaining },
-      })
-    ),
-  ])
+      data: { amountPaid: newAmountPaid, status: creditStatus(creditSale.totalPrice, newAmountPaid) },
+    })
+    await audit(
+      { category: 'ADMIN', action: 'edit_payment', status: 'OK', write: true, userId: session.id, details: { paymentId: id, creditSaleId: creditSale.id, before: payment.amount, after: newAmount } },
+      tx
+    )
+  })
 
   return NextResponse.json({ success: true })
 })

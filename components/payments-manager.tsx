@@ -11,6 +11,7 @@ type Payment = {
   id: string
   amount: number
   remaining: number
+  reversesId?: string | null
   date: string
   user: { name: string } | null
 }
@@ -30,6 +31,7 @@ type CreditSale = {
   totalPrice: number
   initialPayment: number
   monthlyAmount: number
+  reversedAt?: string | null
   amountPaid: number
   status: string
   createdAt: string
@@ -439,7 +441,7 @@ export default function PaymentsManager({ isAdmin }: { isAdmin: boolean }) {
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {creditSales.map((cs) => {
-                  const remaining = cs.totalPrice - cs.amountPaid
+                  const remaining = cs.reversedAt ? 0 : cs.totalPrice - cs.amountPaid
                   return (
                     <tr key={cs.id} className="hover:bg-slate-50 transition">
                       <td className="px-4 py-3">
@@ -454,7 +456,7 @@ export default function PaymentsManager({ isAdmin }: { isAdmin: boolean }) {
                       </td>
                       <td className="px-4 py-3 text-slate-600">{formatMoney(cs.monthlyAmount)}</td>
                       <td className="px-4 py-3 text-slate-600">{numberOfPayments(cs)}</td>
-                      <td className="px-4 py-3"><StatusBadge status={cs.status} t={t} /></td>
+                      <td className="px-4 py-3">{cs.reversedAt ? <span className="inline-flex rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-600">{t('reversed')}</span> : <StatusBadge status={cs.status} t={t} />}</td>
                       <td className="px-4 py-3 text-right">
                         <div className="flex justify-end gap-2">
                           <button
@@ -649,7 +651,9 @@ function DetailModal({
   onEditPayment?: (p: Payment) => void
 }) {
   if (!creditSale) return null
-  const remaining = creditSale.totalPrice - creditSale.amountPaid
+  const remaining = creditSale.reversedAt ? 0 : creditSale.totalPrice - creditSale.amountPaid
+  // A corrected payment and its reversal stay as they are.
+  const locked = (p: Payment) => !!creditSale.reversedAt || p.amount < 0 || creditSale.payments.some((x) => x.reversesId === p.id)
   return (
     <Modal open={!!creditSale} onClose={onClose} title={`${t('paymentHistory')} — ${creditSale.customer.fullName}`}>
       <div className="space-y-4">
@@ -710,11 +714,11 @@ function DetailModal({
                   {creditSale.payments.map((p) => (
                     <tr key={p.id}>
                       <td className="px-3 py-2 text-slate-500">{formatDateTime(p.date)}</td>
-                      <td className="px-3 py-2 font-medium text-emerald-600">{formatMoney(p.amount)}</td>
+                      <td className={`px-3 py-2 font-medium ${p.amount < 0 ? 'text-rose-600' : 'text-emerald-600'}`}>{formatMoney(p.amount)}</td>
                       <td className="px-3 py-2 text-slate-600">{formatMoney(p.remaining)}</td>
                       <td className="px-3 py-2 text-slate-500">{p.user?.name ?? '—'}</td>
                       <td className="px-3 py-2 text-right">
-                        {onEditPayment && (
+                        {onEditPayment && !locked(p) && (
                         <button
                           onClick={() => onEditPayment(p)}
                           className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-indigo-600 transition"

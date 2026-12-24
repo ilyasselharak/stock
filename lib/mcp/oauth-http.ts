@@ -1,7 +1,7 @@
 import { clientIp, tryAudit } from '@/lib/mcp/audit'
 import { getSettings } from '@/lib/mcp/config'
 import { OAuthError } from '@/lib/mcp/oauth'
-import { hitRateLimit } from '@/lib/mcp/rate-limit'
+import { hitRateLimit } from '@/lib/rate-limit'
 
 /** Shared handling of the OAuth endpoints: switch, rate limit, standard error format. */
 export function oauthEndpoint(

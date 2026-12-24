@@ -7,8 +7,9 @@ import { contentId, isObjectId } from '@/lib/mcp/ids'
 import { capacitiesConflict, normalizeReference, normalizeText, searchProducts } from '@/lib/mcp/search'
 import { CURRENCY, LOCATION_NAMES, money, percent } from '@/lib/mcp/format'
 import { confirmPreview, createPreview } from '@/lib/mcp/previews'
+import { ACTIVE_INVOICE } from '@/lib/mcp/purchase-status'
 import { fetchAttachedFile, storeDocument } from '@/lib/mcp/documents'
-import { PURCHASE_REFERENCE } from '@/lib/mcp/sales-data'
+import { PURCHASE_REFERENCE } from '@/lib/stock-references'
 import { isValidDate, localDate } from '@/lib/mcp/time'
 import type { Principal } from '@/lib/mcp/oauth'
 import { applyStockChange } from '@/lib/stock-service'
@@ -79,14 +80,16 @@ type PayloadProduct = {
   name: string
   sku: string
   quantity: number
+  // Paid for these units, in the cost basis. 0 when all of them are free.
+  cost: number
+  paidUnits: number
   previousBasePrice: number
   newBasePrice: number
-  storeStock: number
-  warehouseStock: number
 }
 
 type InvoicePayload = {
   invoiceId: string
+  revision: number
   supplier: { id: string; name: string; isNew: boolean }
   invoiceNumber: string
   invoiceDate: string
@@ -182,7 +185,7 @@ function matchLine(
 /** References and barcodes seen on invoices already confirmed. */
 async function knownIdentifiers(supplierId: string | null) {
   const items = await prisma.purchaseInvoiceItem.findMany({
-    where: { OR: [{ supplierReference: { not: null } }, { barcode: { not: null } }] },
+    where: { invoice: { is: ACTIVE_INVOICE }, OR: [{ supplierReference: { not: null } }, { barcode: { not: null } }] },
     select: { productId: true, supplierReference: true, barcode: true, invoice: { select: { supplierId: true } } },
   })
   const references = new Map<string, Set<string>>()
@@ -240,14 +243,33 @@ async function resolveSupplier(input: InvoiceInput, blockers: Issue[], warnings:
 
 // ---------- Preview ----------
 
-function nextBasePrice(method: McpSettingsValue['costMethod'], previous: number, stock: number, unitCost: number | null, quantity: number, isNew: boolean) {
-  if (unitCost === null) return previous
-  if (isNew) return money(unitCost)
+type Purchase = Pick<PayloadProduct, 'quantity' | 'cost' | 'paidUnits'>
+
+/**
+ * Purchase price of a product after receiving goods. The weighted average (CUMP) is
+ * (value in stock + amount paid) / all units, so free units lower it.
+ */
+function nextBasePrice(method: McpSettingsValue['costMethod'], previous: number, stock: number, p: Purchase, isNew: boolean) {
+  const unitCost = p.paidUnits ? p.cost / p.paidUnits : null
+  if (isNew) return unitCost === null ? 0 : money(method === 'WEIGHTED_AVERAGE' ? p.cost / p.quantity : unitCost)
   if (method === 'NONE') return previous
-  if (method === 'WEIGHTED_AVERAGE' && previous > 0 && stock > 0) {
-    return money((stock * previous + quantity * unitCost) / (stock + quantity))
+  if (method === 'WEIGHTED_AVERAGE') {
+    // Without a known cost for the current stock there is nothing to average with.
+    const known = previous > 0 && stock > 0
+    if (!known && !p.cost) return previous
+    return money(((known ? stock * previous : 0) + p.cost) / ((known ? stock : 0) + p.quantity))
   }
-  return money(unitCost)
+  return unitCost === null ? previous : money(unitCost)
+}
+
+/** The invoice's place in the books: its id, or the invoice already recorded under this number. */
+async function findSlot(supplierId: string, invoiceNumber: string) {
+  for (let revision = 0; ; revision++) {
+    const key = ['purchase-invoice', supplierId, normalizeReference(invoiceNumber)]
+    const invoiceId = contentId(...key, ...(revision ? [String(revision)] : []))
+    const recorded = await prisma.purchaseInvoice.findUnique({ where: { id: invoiceId } })
+    if (recorded?.status !== 'REVERSED') return { invoiceId, revision, duplicate: recorded }
+  }
 }
 
 export async function previewInvoice(input: InvoiceInput, principal: Principal, file?: { download_url: string; file_name?: string }) {
@@ -273,11 +295,10 @@ export async function previewInvoice(input: InvoiceInput, principal: Principal, 
   const [products, known] = await Promise.all([prisma.product.findMany(), knownIdentifiers(supplier.isNew ? null : supplier.id)])
 
   // Duplicates
-  const invoiceId = contentId('purchase-invoice', supplier.id, normalizeReference(input.invoiceNumber))
   const invoiceDate = new Date(`${input.invoiceDate}T00:00:00Z`)
-  const [duplicate, sameDay] = await Promise.all([
-    prisma.purchaseInvoice.findUnique({ where: { id: invoiceId } }),
-    prisma.purchaseInvoice.findMany({ where: { supplierId: supplier.id, invoiceDate } }),
+  const [{ invoiceId, revision, duplicate }, sameDay] = await Promise.all([
+    findSlot(supplier.id, input.invoiceNumber),
+    prisma.purchaseInvoice.findMany({ where: { ...ACTIVE_INVOICE, supplierId: supplier.id, invoiceDate } }),
   ])
   if (duplicate) {
     blockers.push({
@@ -336,7 +357,7 @@ export async function previewInvoice(input: InvoiceInput, principal: Principal, 
   }
 
   // Products
-  const groups = new Map<string, PayloadProduct & { cost: number; paidUnits: number }>()
+  const groups = new Map<string, PayloadProduct & { storeStock: number; warehouseStock: number }>()
   const lines: PayloadLine[] = []
   const reviewed = input.lines.map((l, i) => {
     const c = computed[i]
@@ -408,17 +429,17 @@ export async function previewInvoice(input: InvoiceInput, principal: Principal, 
   const affected = [...groups.values()].map((g) => {
     const stock = g.storeStock + g.warehouseStock
     const unitCost = g.paidUnits ? g.cost / g.paidUnits : null
-    g.newBasePrice = nextBasePrice(settings.costMethod, g.previousBasePrice, stock, unitCost, g.quantity, !g.productId)
+    g.newBasePrice = nextBasePrice(settings.costMethod, g.previousBasePrice, stock, g, !g.productId)
     const difference = unitCost === null || !g.productId || g.previousBasePrice <= 0 ? null : money(unitCost - g.previousBasePrice)
     const differencePercent = difference === null ? null : percent(difference, g.previousBasePrice)
     if (differencePercent !== null && Math.abs(differencePercent) > settings.priceAlertPercent) {
       mustAck({
         code: 'SUSPICIOUS_PRICE_CHANGE',
-        message: `${g.name}: purchase price goes from ${g.previousBasePrice} to ${money(unitCost!)} MAD (${differencePercent > 0 ? '+' : ''}${differencePercent}%). Ask the user to check it.`,
+        message: `${g.name}: the invoice price is ${money(unitCost!)} MAD, the current purchase price ${g.previousBasePrice} MAD (${differencePercent > 0 ? '+' : ''}${differencePercent}%). Ask the user to check it.`,
         productId: g.productId,
       })
     }
-    if (unitCost === null) warnings.push({ code: 'FREE_ITEM', message: `${g.name}: free units, the purchase price is not changed.` })
+    if (unitCost === null) warnings.push({ code: 'FREE_ITEM', message: `${g.name}: only free units.${settings.costMethod === 'WEIGHTED_AVERAGE' ? ' They lower the average purchase cost.' : ' The purchase price is not changed.'}` })
     const current = isStore ? g.storeStock : g.warehouseStock
     return {
       productId: g.productId,
@@ -438,7 +459,7 @@ export async function previewInvoice(input: InvoiceInput, principal: Principal, 
   })
 
   if (process.env.STOCK_API_URL && process.env.STOCK_API_KEY) {
-    warnings.push({ code: 'EXTERNAL_SYNC', message: 'Stock is also synchronized from an external system. Its next synchronization replaces the total stock, so record the goods there too.' })
+    warnings.push({ code: 'EXTERNAL_SYNC', message: 'Stock is also synchronized with an external system. It will not overwrite these goods, but record them there too: until both totals agree, the synchronization leaves these products alone.' })
   }
 
   const invoice = {
@@ -477,6 +498,7 @@ export async function previewInvoice(input: InvoiceInput, principal: Principal, 
 
   const payload: InvoicePayload = {
     invoiceId,
+    revision,
     supplier,
     invoiceNumber: input.invoiceNumber,
     invoiceDate: input.invoiceDate,
@@ -487,7 +509,7 @@ export async function previewInvoice(input: InvoiceInput, principal: Principal, 
     lines,
     products: [...groups.values()].map((g) => ({
       key: g.key, productId: g.productId, create: g.create, name: g.name, sku: g.sku, quantity: g.quantity,
-      previousBasePrice: g.previousBasePrice, newBasePrice: g.newBasePrice, storeStock: g.storeStock, warehouseStock: g.warehouseStock,
+      cost: g.cost, paidUnits: g.paidUnits, previousBasePrice: g.previousBasePrice, newBasePrice: g.newBasePrice,
     })),
     notes: input.notes ?? null,
     acknowledge: [...new Set(warnings.filter((w) => w.requiresAcknowledgement).map((w) => w.code))],
@@ -561,6 +583,9 @@ async function applyInvoice(tx: Prisma.TransactionClient, preview: McpPreview, a
       documentId: preview.documentId,
       previewId: preview.id,
       userId: principal.user.id,
+      costMethod: p.costMethod,
+      costBasis: p.costBasis,
+      revision: p.revision,
     },
   })
 
@@ -576,12 +601,11 @@ async function applyInvoice(tx: Prisma.TransactionClient, preview: McpPreview, a
     }
     const current = await tx.product.findUnique({ where: { id: productId! } })
     if (!current) throw new ToolError('STALE_PREVIEW', `"${item.name}" was deleted. Create a new preview.`)
-    // Units sold since the preview are fine, a cost computed from old figures is not.
-    const costChanged = !item.create && current.basePrice !== item.previousBasePrice
-    const averageChanged = p.costMethod === 'WEIGHTED_AVERAGE' && !item.create && current.quantity + current.warehouseQuantity !== item.storeStock + item.warehouseStock
-    if (costChanged || averageChanged) {
-      throw new ToolError('STALE_PREVIEW', `The purchase price or stock of "${current.name}" changed since the preview. Create a new preview.`)
+    if (!item.create && current.basePrice !== item.previousBasePrice) {
+      throw new ToolError('STALE_PREVIEW', `The purchase price of "${current.name}" changed since the preview. Create a new preview.`)
     }
+    // Units sold since the preview only move the average: it is computed on the real stock.
+    const newBasePrice = nextBasePrice(p.costMethod, current.basePrice, current.quantity + current.warehouseQuantity, item, Boolean(item.create))
     const { movement, product: afterStock } = await applyStockChange(tx, {
       productId: current.id,
       quantity: item.quantity,
@@ -591,10 +615,10 @@ async function applyInvoice(tx: Prisma.TransactionClient, preview: McpPreview, a
       reference: `${PURCHASE_REFERENCE}${invoice.id}`,
       userId: principal.user.id,
     })
-    if (item.newBasePrice !== current.basePrice) {
-      await tx.product.update({ where: { id: current.id }, data: { basePrice: item.newBasePrice } })
+    if (newBasePrice !== current.basePrice) {
+      await tx.product.update({ where: { id: current.id }, data: { basePrice: newBasePrice } })
     }
-    byKey.set(item.key, { id: current.id, name: current.name, before: item.create ? 0 : current.basePrice, after: item.newBasePrice })
+    byKey.set(item.key, { id: current.id, name: current.name, before: item.create ? 0 : current.basePrice, after: newBasePrice })
     updated.push({
       productId: current.id,
       name: current.name,
@@ -606,7 +630,7 @@ async function applyInvoice(tx: Prisma.TransactionClient, preview: McpPreview, a
       storeStock: afterStock.quantity,
       warehouseStock: afterStock.warehouseQuantity,
       previousPurchasePrice: item.create ? null : current.basePrice,
-      newPurchasePrice: item.newBasePrice,
+      newPurchasePrice: newBasePrice,
       movementId: movement.id,
     })
   }

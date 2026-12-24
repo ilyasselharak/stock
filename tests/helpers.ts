@@ -7,7 +7,7 @@ export { prisma }
 
 export async function resetDatabase() {
   await prisma.$runCommandRaw({ dropDatabase: 1 })
-  await prisma.mcpSettings.create({ data: { id: 'default', enabled: true } })
+  await prisma.mcpSettings.create({ data: { id: 'default', enabled: true, requireDashboardApproval: false } })
 }
 
 let n = 0

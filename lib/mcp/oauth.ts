@@ -303,7 +303,8 @@ export type Principal = {
   allowed: Scope[]
   // `allowed` limited to what the user accepted for this application.
   scopes: Scope[]
-  grantId: string
+  // Null for an admin acting from the dashboard.
+  grantId: string | null
   clientId: string
   clientName: string
   expiresAt: Date
@@ -332,4 +333,11 @@ export async function authenticate(token: string, ip: string | null): Promise<Pr
     expiresAt: row.expiresAt,
     ip,
   }
+}
+
+/** Disconnects every application of a user. Returns how many there were. */
+export async function revokeUserGrants(userId: string): Promise<number> {
+  const grants = await prisma.mcpGrant.findMany({ where: { userId, revokedAt: null }, select: { id: true } })
+  for (const g of grants) await revokeGrant(g.id)
+  return grants.length
 }

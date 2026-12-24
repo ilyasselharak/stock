@@ -133,7 +133,7 @@ export const stockTools = [
             ...productSummary(p, principal.scopes),
             unitsSold: s.units, storeUnits: s.cashUnits, creditUnits: s.creditUnits, electroDarnaUnits: s.externalUnits,
             revenue: money(s.cashRevenue + s.creditRevenue),
-            ...(can('financial:read') ? { grossProfitOnStoreSales: money(s.cashProfit) } : {}),
+            ...(can('financial:read') ? { grossProfitOnStoreSales: money(s.cashProfit), grossProfitOnCreditSales: s.creditUnits > 0 && s.creditUnitsWithoutCost === s.creditUnits ? null : money(s.creditProfit) } : {}),
           }
         }),
         note: 'revenue excludes ElectroDarna orders: their price is not sent to this app.',

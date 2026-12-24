@@ -1,13 +1,13 @@
 import type { McpPreview, Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
-import { PREVIEW_TTL_MS, getSettings } from '@/lib/mcp/config'
+import { APPROVAL_PREVIEW_TTL_MS, PREVIEW_TTL_MS, getSettings } from '@/lib/mcp/config'
 import { ToolError } from '@/lib/mcp/errors'
 import { canonicalJson, randomToken, sha256 } from '@/lib/mcp/ids'
 import type { Principal } from '@/lib/mcp/oauth'
 import { audit } from '@/lib/mcp/audit'
 import { runStockTransaction } from '@/lib/stock-service'
 
-export type PreviewKind = 'PURCHASE_INVOICE' | 'STOCK_ADJUSTMENT' | 'WAREHOUSE_TRANSFER'
+export type PreviewKind = 'PURCHASE_INVOICE' | 'INVOICE_REVERSAL' | 'CREDIT_SALE' | 'CREDIT_PAYMENT' | 'CREDIT_CORRECTION' | 'STOCK_ADJUSTMENT' | 'WAREHOUSE_TRANSFER'
 
 function hashPayload(kind: string, userId: string, payload: unknown): string {
   return sha256(canonicalJson({ kind, userId, payload }))
@@ -35,7 +35,7 @@ export async function createPreview(input: {
       payloadHash: hashPayload(input.kind, input.principal.user.id, payload),
       summary: JSON.parse(JSON.stringify(input.summary)),
       documentId: input.documentId ?? null,
-      expiresAt: new Date(Date.now() + PREVIEW_TTL_MS),
+      expiresAt: new Date(Date.now() + (settings.requireDashboardApproval ? APPROVAL_PREVIEW_TTL_MS : PREVIEW_TTL_MS)),
       approvedAt: null,
     },
   })

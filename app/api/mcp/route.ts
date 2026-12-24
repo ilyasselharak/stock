@@ -1,7 +1,7 @@
 import { baseUrl, getSettings, resourceMetadataUrl, trustedClientHosts } from '@/lib/mcp/config'
 import { authenticate } from '@/lib/mcp/oauth'
 import { clientIp } from '@/lib/mcp/audit'
-import { hitRateLimit } from '@/lib/mcp/rate-limit'
+import { hitRateLimit } from '@/lib/rate-limit'
 import { SCOPES } from '@/lib/mcp/scopes'
 import { serveMcp } from '@/lib/mcp/server'
 

@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { ACTIVE_CREDIT } from '@/lib/credit-service'
 import { prisma } from '@/lib/prisma'
 import { requireAuth } from '@/lib/permissions'
 import { apiHandler } from '@/lib/api-handler'
@@ -30,8 +31,8 @@ export const GET = apiHandler(async function GET() {
       include: { user: { select: { name: true } }, items: { include: { product: true } } },
     }),
     prisma.payment.findMany({ orderBy: { date: 'desc' }, take: 8, include: { creditSale: { include: { customer: true } }, user: { select: { name: true } } } }),
-    prisma.creditSale.findMany({ select: { totalPrice: true, amountPaid: true, status: true } }),
-    prisma.customer.findMany({ include: { creditSales: { select: { totalPrice: true, amountPaid: true } } } }),
+    prisma.creditSale.findMany({ where: ACTIVE_CREDIT, select: { totalPrice: true, amountPaid: true, status: true } }),
+    prisma.customer.findMany({ include: { creditSales: { where: ACTIVE_CREDIT, select: { totalPrice: true, amountPaid: true } } } }),
   ])
 
   const stockValue = products.reduce((s, p) => s + (p.quantity + p.warehouseQuantity) * p.basePrice, 0)

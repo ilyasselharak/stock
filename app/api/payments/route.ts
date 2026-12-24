@@ -4,6 +4,8 @@ import { requireAuth, requireAdmin, ApiError } from '@/lib/permissions'
 import { z } from 'zod'
 import { zodMessage } from '@/lib/zod-helper'
 import { apiHandler } from '@/lib/api-handler'
+import { addCreditPayment } from '@/lib/credit-service'
+import { runStockTransaction } from '@/lib/stock-service'
 
 const paymentSchema = z.object({
   creditSaleId: z.string().min(1),
@@ -39,34 +41,7 @@ export const POST = apiHandler(async function POST(request: NextRequest) {
   const parsed = paymentSchema.safeParse(body)
   if (!parsed.success) throw new ApiError(400, zodMessage(parsed.error))
 
-  const { creditSaleId, amount } = parsed.data
-  const creditSale = await prisma.creditSale.findUnique({ where: { id: creditSaleId } })
-  if (!creditSale) throw new ApiError(404, 'Credit sale not found')
+  const payment = await runStockTransaction((tx) => addCreditPayment(tx, { ...parsed.data, userId: session.id }))
 
-  const remaining = creditSale.totalPrice - creditSale.amountPaid
-  if (amount > remaining) {
-    throw new ApiError(400, `Payment exceeds remaining balance (${remaining})`)
-  }
-
-  const newAmountPaid = creditSale.amountPaid + amount
-  const newRemaining = creditSale.totalPrice - newAmountPaid
-  const status =
-    newAmountPaid <= 0 ? 'UNPAID' : newAmountPaid >= creditSale.totalPrice ? 'COMPLETED' : 'PARTIALLY_PAID'
-
-  const payment = await prisma.$transaction([
-    prisma.creditSale.update({
-      where: { id: creditSaleId },
-      data: { amountPaid: newAmountPaid, status },
-    }),
-    prisma.payment.create({
-      data: {
-        creditSaleId,
-        amount,
-        remaining: newRemaining,
-        userId: session.id,
-      },
-    }),
-  ])
-
-  return NextResponse.json(payment[1], { status: 201 })
+  return NextResponse.json(payment, { status: 201 })
 })

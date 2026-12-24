@@ -5,7 +5,7 @@ import { ApiError } from '@/lib/permissions'
 import { apiHandler } from '@/lib/api-handler'
 import { zodMessage } from '@/lib/zod-helper'
 import { auditAdmin, requireLiveAdmin } from '@/lib/mcp/admin'
-import { revokeGrant } from '@/lib/mcp/oauth'
+import { revokeUserGrants } from '@/lib/mcp/oauth'
 import { SCOPES, scopesForRole } from '@/lib/mcp/scopes'
 
 const accessSchema = z.object({
@@ -24,9 +24,8 @@ export const PUT = apiHandler(async function PUT(request: NextRequest) {
 
   if (scopes === null) {
     await prisma.mcpUserAccess.deleteMany({ where: { id: userId } })
-    const grants = await prisma.mcpGrant.findMany({ where: { userId, revokedAt: null }, select: { id: true } })
-    for (const g of grants) await revokeGrant(g.id)
-    await auditAdmin(admin, 'remove_access', { user: user.name, revoked: grants.length })
+    const revoked = await revokeUserGrants(userId)
+    await auditAdmin(admin, 'remove_access', { user: user.name, revoked })
     return NextResponse.json({ scopes: null })
   }
   const allowed = scopesForRole(user.role, [...new Set(scopes)])

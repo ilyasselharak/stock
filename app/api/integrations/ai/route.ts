@@ -6,6 +6,7 @@ import { apiHandler } from '@/lib/api-handler'
 import { zodMessage } from '@/lib/zod-helper'
 import { auditAdmin, requireLiveAdmin } from '@/lib/mcp/admin'
 import { DEFAULT_SETTINGS, getSettings, mcpUrl } from '@/lib/mcp/config'
+import { ACTIVE_INVOICE } from '@/lib/mcp/purchase-status'
 import { TOOLS } from '@/lib/mcp/server'
 
 // Everything the "Intégrations IA" page shows, except the logs.
@@ -53,6 +54,11 @@ export const PATCH = apiHandler(async function PATCH(request: NextRequest) {
   const admin = await requireLiveAdmin()
   const parsed = settingsSchema.safeParse(await request.json())
   if (!parsed.success) throw new ApiError(400, zodMessage(parsed.error))
+  // Average costs with TVA cannot be mixed with costs without it.
+  const { costBasis } = parsed.data
+  if (costBasis && costBasis !== (await getSettings()).costBasis && (await prisma.purchaseInvoice.count({ where: ACTIVE_INVOICE }))) {
+    throw new ApiError(409, 'Des factures sont déjà enregistrées avec l’autre base (HT/TTC). La changer fausserait les coûts moyens.')
+  }
   await prisma.mcpSettings.upsert({
     where: { id: 'default' },
     create: { id: 'default', ...DEFAULT_SETTINGS, ...parsed.data },

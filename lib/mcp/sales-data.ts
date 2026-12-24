@@ -2,9 +2,8 @@ import type { Product } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import { localDate, type Period } from '@/lib/mcp/time'
 import { money, percent } from '@/lib/mcp/format'
-
-/** Prefix of StockMovement.reference for goods received with a purchase invoice. */
-export const PURCHASE_REFERENCE = 'purchase:'
+import { ACTIVE_CREDIT } from '@/lib/credit-service'
+import { isExternalOrder } from '@/lib/stock-references'
 
 export type ProductSales = {
   // Units sold in store, on credit, and through external (ElectroDarna) orders.
@@ -14,13 +13,15 @@ export type ProductSales = {
   units: number
   cashRevenue: number
   creditRevenue: number
-  // As recorded with each store sale; the app records no cost on credit sales.
+  // As recorded with each sale. Credit sales have a cost only since it is stored with them.
   cashProfit: number
+  creditProfit: number
+  creditUnitsWithoutCost: number
   lastSoldAt: Date | null
 }
 
 const empty = (): ProductSales => ({
-  cashUnits: 0, creditUnits: 0, externalUnits: 0, units: 0, cashRevenue: 0, creditRevenue: 0, cashProfit: 0, lastSoldAt: null,
+  cashUnits: 0, creditUnits: 0, externalUnits: 0, units: 0, cashRevenue: 0, creditRevenue: 0, cashProfit: 0, creditProfit: 0, creditUnitsWithoutCost: 0, lastSoldAt: null,
 })
 
 /** What each product sold in a period, or since the beginning. */
@@ -32,17 +33,17 @@ export async function getProductSales(range?: { gte: Date; lt?: Date }): Promise
       select: { createdAt: true, items: { select: { productId: true, quantity: true, total: true, profit: true } } },
     }),
     prisma.creditSale.findMany({
-      where: range ? { createdAt: range } : {},
-      select: { createdAt: true, items: { select: { productId: true, quantity: true, total: true } } },
+      where: { ...ACTIVE_CREDIT, ...(range ? { createdAt: range } : {}) },
+      select: { createdAt: true, items: { select: { productId: true, quantity: true, total: true, profit: true } } },
     }),
     prisma.stockMovement.findMany({
       where: { reference: { not: null }, type: { in: ['IN', 'OUT'] }, ...(range ? { date: range } : {}) },
       select: { productId: true, quantity: true, type: true, date: true, reference: true },
     }),
   ])
-  // Orders sent by /api/public/stock-holds. Movements of store sales have no reference;
-  // counting them too would count those sales twice.
-  const external = referenced.filter((m) => !m.reference!.startsWith(PURCHASE_REFERENCE))
+  // Only orders sent by /api/public/stock-holds: counting the movements of store or credit
+  // sales too would count those sales twice.
+  const external = referenced.filter((m) => isExternalOrder(m.reference))
   const map = new Map<string, ProductSales>()
   const get = (id: string) => {
     let s = map.get(id)
@@ -64,6 +65,8 @@ export async function getProductSales(range?: { gte: Date; lt?: Date }): Promise
     const s = get(i.productId)
     s.creditUnits += i.quantity
     s.creditRevenue += i.total
+    if (i.profit === null) s.creditUnitsWithoutCost += i.quantity
+    else s.creditProfit += i.profit
     seen(s, i.date)
   }
   for (const m of external) {
@@ -86,6 +89,19 @@ export const NET_PROFIT_UNAVAILABLE = {
   missingExpenses: ['deliveryCosts', 'advertisingCosts', 'packagingCosts', 'returns', 'cancelledOrders', 'otherExpenses'],
 }
 
+/** Gross profit of credit sales on the full price, whatever was already paid. */
+function creditProfit(items: { quantity: number; total: number; profit: number | null }[]) {
+  const known = items.filter((i) => i.profit !== null)
+  const missing = items.filter((i) => i.profit === null)
+  const grossProfit = money(known.reduce((s, i) => s + i.profit!, 0))
+  return {
+    grossProfit: known.length ? grossProfit : items.length ? null : 0,
+    grossMarginPercent: percent(grossProfit, known.reduce((s, i) => s + i.total, 0)),
+    unitsWithoutCost: missing.reduce((s, i) => s + i.quantity, 0),
+    note: `Counted on the day of the sale, on the full price, even if it is not paid yet.${missing.length ? ' Part of these sales have no recorded purchase cost: their profit is unknown and left out.' : ''}`,
+  }
+}
+
 /** Totals of a period. Store sales match the app's dashboard; credit sales are apart. */
 export async function getSalesReport(p: Period, opts: { profit: boolean; byDay: boolean }) {
   const range = { gte: p.gte, lt: p.lt }
@@ -95,8 +111,8 @@ export async function getSalesReport(p: Period, opts: { profit: boolean; byDay: 
       select: { total: true, profit: true, createdAt: true, items: { select: { quantity: true } } },
     }),
     prisma.creditSale.findMany({
-      where: { createdAt: range },
-      select: { totalPrice: true, amountPaid: true, createdAt: true, items: { select: { quantity: true } } },
+      where: { ...ACTIVE_CREDIT, createdAt: range },
+      select: { totalPrice: true, items: { select: { quantity: true, total: true, profit: true } } },
     }),
     prisma.payment.findMany({ where: { date: range }, select: { amount: true } }),
   ])
@@ -127,7 +143,7 @@ export async function getSalesReport(p: Period, opts: { profit: boolean; byDay: 
       count: credit.length,
       units: credit.reduce((s, x) => s + x.items.reduce((n, i) => n + i.quantity, 0), 0),
       totalPrice: sum(credit.map((c) => c.totalPrice)),
-      ...(opts.profit ? { grossProfit: null, note: 'The app records no cost on credit sales, so their profit is unknown and not included.' } : {}),
+      ...(opts.profit ? creditProfit(credit.flatMap((c) => c.items)) : {}),
     },
     paymentsReceivedOnCredit: sum(payments.map((x) => x.amount)),
     ...(opts.byDay

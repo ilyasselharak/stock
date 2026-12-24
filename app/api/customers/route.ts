@@ -4,6 +4,7 @@ import { requireAuth, requireAdmin, ApiError } from '@/lib/permissions'
 import { z } from 'zod'
 import { zodMessage } from '@/lib/zod-helper'
 import { apiHandler } from '@/lib/api-handler'
+import { ACTIVE_CREDIT } from '@/lib/credit-service'
 
 const customerSchema = z.object({
   fullName: z.string().min(1),
@@ -30,7 +31,7 @@ export const GET = apiHandler(async function GET(request: NextRequest) {
       orderBy: { createdAt: 'desc' },
       skip,
       take: limit,
-      include: { creditSales: { include: { payments: { select: { date: true } } } } },
+      include: { creditSales: { where: ACTIVE_CREDIT, include: { payments: { where: { amount: { gt: 0 } }, select: { date: true } } } } },
     }),
     prisma.customer.count({ where }),
   ])

@@ -6,11 +6,13 @@ import { z } from 'zod'
 import { zodMessage } from '@/lib/zod-helper'
 import { Role } from '@prisma/client'
 import { apiHandler } from '@/lib/api-handler'
+import { passwordProblem } from '@/lib/passwords'
+import { revokeUserGrants } from '@/lib/mcp/oauth'
 
 const userSchema = z.object({
   name: z.string().min(1),
   email: z.string().email(),
-  password: z.string().min(6).optional(),
+  password: z.string().optional(),
   role: z.enum(['ADMIN', 'STAFF']),
   active: z.boolean().optional(),
 })
@@ -42,6 +44,8 @@ export const POST = apiHandler(async function POST(request: NextRequest) {
   const existing = await prisma.user.findUnique({ where: { email: emailNorm } })
   if (existing) throw new ApiError(400, 'Email already exists')
   if (!password) throw new ApiError(400, 'Password required')
+  const problem = passwordProblem(password, emailNorm)
+  if (problem) throw new ApiError(400, problem)
 
   const passwordHash = await bcrypt.hash(password, 10)
   const user = await prisma.user.create({
@@ -77,13 +81,20 @@ export const PUT = apiHandler(async function PUT(request: NextRequest) {
   }
   if (role) data.role = role
   if (active !== undefined) data.active = active
-  if (password) data.passwordHash = await bcrypt.hash(password, 10)
+  if (password) {
+    const target = await prisma.user.findUnique({ where: { id }, select: { email: true } })
+    const problem = passwordProblem(password, data.email ?? target?.email)
+    if (problem) throw new ApiError(400, problem)
+    data.passwordHash = await bcrypt.hash(password, 10)
+  }
 
   const user = await prisma.user.update({
     where: { id },
     data,
     select: { id: true, name: true, email: true, role: true, active: true },
   })
+  // Whoever knew the old password may have connected an assistant with it.
+  if (password) await revokeUserGrants(id)
   return NextResponse.json(user)
 })
 

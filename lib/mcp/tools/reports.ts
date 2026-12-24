@@ -7,6 +7,8 @@ import { ToolError } from '@/lib/mcp/errors'
 import { isObjectId } from '@/lib/mcp/ids'
 import { CURRENCY, money, paginate, percent } from '@/lib/mcp/format'
 import { dayPeriod, isValidDate, lastDays, localDate, monthPeriod, period, weekPeriod, type Period } from '@/lib/mcp/time'
+import { ACTIVE_CREDIT } from '@/lib/credit-service'
+import { ACTIVE_INVOICE } from '@/lib/mcp/purchase-status'
 import { findSuppliers } from '@/lib/mcp/purchases'
 
 function checked(day: string | undefined): string | undefined {
@@ -82,7 +84,7 @@ export const reportTools = [
     run: async ({ supplier }, { can }) => {
       const s = await resolveSupplier(supplier)
       const [invoices, lines] = await Promise.all([
-        prisma.purchaseInvoice.findMany({ where: { supplierId: s.id }, orderBy: { invoiceDate: 'desc' }, select: { invoiceDate: true, totalTTC: true } }),
+        prisma.purchaseInvoice.findMany({ where: { ...ACTIVE_INVOICE, supplierId: s.id }, orderBy: { invoiceDate: 'desc' }, select: { invoiceDate: true, totalTTC: true } }),
         getPurchaseLines({ supplierId: s.id }),
       ])
       return {
@@ -183,15 +185,15 @@ export const reportTools = [
         getSalesReport(p, { profit: true, byDay: false }),
         getProductSales({ gte: p.gte, lt: p.lt }),
         loadProducts(),
-        prisma.purchaseInvoice.findMany({ where: { invoiceDate: { gte: new Date(`${p.from}T00:00:00Z`), lte: new Date(`${p.to}T00:00:00Z`) } }, select: { additionalCharges: true } }),
+        prisma.purchaseInvoice.findMany({ where: { ...ACTIVE_INVOICE, invoiceDate: { gte: new Date(`${p.from}T00:00:00Z`), lte: new Date(`${p.to}T00:00:00Z`) } }, select: { additionalCharges: true } }),
       ])
       const top = products
-        .map((x) => ({ productId: x.id, name: x.name, units: sales.get(x.id)?.cashUnits ?? 0, revenue: money(sales.get(x.id)?.cashRevenue ?? 0), grossProfit: money(sales.get(x.id)?.cashProfit ?? 0) }))
+        .map((x) => ({ productId: x.id, name: x.name, units: sales.get(x.id)?.cashUnits ?? 0, revenue: money(sales.get(x.id)?.cashRevenue ?? 0), grossProfit: money(sales.get(x.id)?.cashProfit ?? 0), creditGrossProfit: money(sales.get(x.id)?.creditProfit ?? 0) }))
         .filter((x) => x.units > 0)
         .sort((x, y) => y.grossProfit - x.grossProfit)
       return {
         ...report,
-        grossProfitDefinition: '(price sold - purchase price at the time of the sale) × quantity, store sales only',
+        grossProfitDefinition: '(price sold - purchase price at the time of the sale) × quantity. storeSales and creditSales are separate; topProducts ranks store sales',
         topProducts: top.slice(0, 10),
         soldAtLoss: top.filter((x) => x.grossProfit < 0).slice(-10),
         recordedPurchaseCharges: money(invoices.reduce((s, i) => s + i.additionalCharges, 0)),
@@ -221,7 +223,7 @@ export const reportTools = [
         const average = averagePrice(sold.get(x.id) ?? [])
         return {
           productId: x.id, name: x.name, sku: x.sku, purchasePrice: x.basePrice, averageSoldPrice: average, ...unitProfit(average, x.basePrice),
-          unitsSold: sales.get(x.id)?.cashUnits ?? 0, recordedGrossProfit: money(sales.get(x.id)?.cashProfit ?? 0), stock: x.quantity + x.warehouseQuantity,
+          unitsSold: sales.get(x.id)?.cashUnits ?? 0, recordedGrossProfit: money((sales.get(x.id)?.cashProfit ?? 0) + (sales.get(x.id)?.creditProfit ?? 0)), creditUnitsSold: sales.get(x.id)?.creditUnits ?? 0, creditUnitsWithoutCost: sales.get(x.id)?.creditUnitsWithoutCost ?? 0, stock: x.quantity + x.warehouseQuantity,
         }
       })
       const known = rows.filter((r) => r.grossProfitPerUnit !== null)
@@ -241,7 +243,7 @@ export const reportTools = [
     run: async (a) => {
       const p = rangeOf(a)
       const invoices = await prisma.purchaseInvoice.findMany({
-        where: { invoiceDate: { gte: new Date(`${p.from}T00:00:00Z`), lte: new Date(`${p.to}T00:00:00Z`) } },
+        where: { ...ACTIVE_INVOICE, invoiceDate: { gte: new Date(`${p.from}T00:00:00Z`), lte: new Date(`${p.to}T00:00:00Z`) } },
         include: { supplier: true, items: true },
       })
       const suppliers = new Map<string, { name: string; invoices: number; totalTTC: number }>()
@@ -282,7 +284,7 @@ export const reportTools = [
         getSalesReport(weekPeriod(), { profit, byDay: false }),
         getSalesReport(monthPeriod(), { profit, byDay: false }),
         loadProducts(),
-        prisma.creditSale.findMany({ select: { totalPrice: true, amountPaid: true } }),
+        prisma.creditSale.findMany({ where: ACTIVE_CREDIT, select: { totalPrice: true, amountPaid: true } }),
       ])
       const total = credits.reduce((s, c) => s + c.totalPrice, 0)
       const owed = credits.reduce((s, c) => s + (c.totalPrice - c.amountPaid), 0)
