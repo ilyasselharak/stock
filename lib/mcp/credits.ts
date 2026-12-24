@@ -1,8 +1,12 @@
 import type { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import { ApiError } from '@/lib/permissions'
-import { ACTIVE_CREDIT, OVERDUE_RULE, addCreditPayment, correctCreditPayment, createCreditSale, creditSchedule, creditStatus, isReversed, reverseCreditSale } from '@/lib/credit-service'
+import {
+  ACTIVE_CREDIT, OVERDUE_RULE, addCreditPayment, addMonths, checkInstallments, correctCreditPayment, createCreditSale, creditSchedule, creditStatus, isReversed, monthlyInstallments,
+  reverseCreditSale, setDueDates, type Installment,
+} from '@/lib/credit-service'
 import { resolveProduct } from '@/lib/mcp/catalog'
+import { phoneKey } from '@/lib/mcp/customers'
 import { ToolError } from '@/lib/mcp/errors'
 import { CURRENCY, money } from '@/lib/mcp/format'
 import { isObjectId } from '@/lib/mcp/ids'
@@ -34,6 +38,12 @@ export function scheduleOf(sale: FullSale) {
   return creditSchedule(sale, localDate(sale.createdAt), localDate())
 }
 
+/** The full list of dates only when one sale is shown. */
+function scheduleView(sale: FullSale, detail: boolean) {
+  const { installments, ...rest } = scheduleOf(sale)
+  return detail ? { ...rest, installments } : rest
+}
+
 export function saleView(sale: FullSale, opts: { profit: boolean; detail: boolean }) {
   const known = sale.items.length > 0 && sale.items.every((i) => i.profit !== null)
   return {
@@ -48,7 +58,7 @@ export function saleView(sale: FullSale, opts: { profit: boolean; detail: boolea
     amountPaid: money(sale.amountPaid),
     ...(sale.reversedAt
       ? { remaining: 0, reversedAt: sale.reversedAt, reversalReason: sale.reversalReason }
-      : scheduleOf(sale)),
+      : scheduleView(sale, opts.detail)),
     ...(opts.profit ? { grossProfit: known ? money(sale.items.reduce((s, i) => s + i.profit!, 0)) : null } : {}),
     ...(opts.detail
       ? {
@@ -66,14 +76,12 @@ export function saleView(sale: FullSale, opts: { profit: boolean; detail: boolea
   }
 }
 
-const digits = (s: string) => s.replace(/\D/g, '').replace(/^(00)?212/, '0')
-
 export async function findCustomers(query: string) {
   const customers = await prisma.customer.findMany({ orderBy: { fullName: 'asc' } })
   const words = normalizeText(query).split(' ').filter(Boolean)
   if (!words.length) return customers
-  const phone = digits(query)
-  if (phone.length >= 6) return customers.filter((c) => digits(c.phone).includes(phone))
+  const phone = phoneKey(query)
+  if (phone.length >= 6) return customers.filter((c) => phoneKey(c.phone).includes(phone))
   return customers.filter((c) => {
     const name = normalizeText(c.fullName).split(' ')
     return words.every((w) => name.some((n) => n.startsWith(w)))
@@ -88,7 +96,7 @@ export async function resolveCustomer(value: string) {
   }
   const found = await findCustomers(value)
   if (found.length === 1) return found[0]
-  if (!found.length) throw new ToolError('CUSTOMER_NOT_FOUND', `No customer matches "${value}". Ask for the exact name or phone. New customers are created in the app (Clients crédit).`)
+  if (!found.length) throw new ToolError('CUSTOMER_NOT_FOUND', `No customer matches "${value}". Ask for the exact name or phone. If it is a new customer, use preview_customer.`)
   throw new ToolError('AMBIGUOUS_CUSTOMER', 'Several customers match. Ask the user which one, then use its customerId.', {
     candidates: found.slice(0, 10).map((c) => ({ customerId: c.id, name: c.fullName, phone: c.phone })),
   })
@@ -141,6 +149,7 @@ type SalePayload = {
   items: { productId: string; quantity: number; price: number }[]
   initialPayment: number
   monthlyAmount: number
+  installments: Installment[]
   acknowledge: string[]
   knownDuplicates: string[]
 }
@@ -159,8 +168,20 @@ async function similarSales(db: Db, customerId: string, items: SalePayload['item
   return recent.filter((s) => itemsKey(s.items) === itemsKey(items))
 }
 
+type Plan = { monthlyAmount?: number; firstDueDate?: string; installments?: Installment[] }
+
+/** The due dates to record, fixed in the preview so that they are what gets approved. */
+async function planOf(plan: Plan, balance: number) {
+  if (balance <= 0) return { installments: [], monthlyAmount: money(plan.monthlyAmount ?? 0) }
+  if (!plan.installments && !plan.monthlyAmount) throw new ToolError('INVALID_INPUT', 'Give monthlyAmount, or installments with their dates. Ask the user.')
+  const installments = await refusable(async () =>
+    checkInstallments(plan.installments ?? monthlyInstallments(balance, plan.monthlyAmount!, plan.firstDueDate ?? addMonths(localDate(), 1)), balance)
+  )
+  return { installments, monthlyAmount: money(plan.monthlyAmount ?? installments[0].amount) }
+}
+
 export async function previewCreditSale(
-  input: { customer: string; items: { productId?: string; query?: string; quantity: number; price: number }[]; downPayment: number; monthlyAmount: number },
+  input: { customer: string; items: { productId?: string; query?: string; quantity: number; price: number }[]; downPayment: number } & Plan,
   principal: Principal
 ) {
   const customer = await resolveCustomer(input.customer)
@@ -170,6 +191,9 @@ export async function previewCreditSale(
   const totalPrice = money(items.reduce((s, i) => s + i.price * i.quantity, 0))
   const downPayment = money(input.downPayment)
   if (downPayment > totalPrice) throw new ToolError('INVALID_AMOUNT', `The down payment is larger than the total (${totalPrice} MAD).`)
+
+  const remaining = money(totalPrice - downPayment)
+  const { installments, monthlyAmount } = await planOf(input, remaining)
 
   const warnings: Issue[] = []
   const requested = new Map<string, number>()
@@ -187,10 +211,9 @@ export async function previewCreditSale(
     warnings.push({ code: 'POSSIBLE_DUPLICATE_SALE', requiresAcknowledgement: true, message: 'The same products were already sold on credit to this customer in the last 24 hours. Ask if this is really another sale.', creditSaleIds: duplicates.map((d) => d.id) })
   }
 
-  const remaining = money(totalPrice - downPayment)
   const { acknowledge, shown } = codes(warnings)
   const seesCost = principal.scopes.includes('costs:read') && principal.scopes.includes('financial:read')
-  const payload: SalePayload = { customerId: customer.id, items, initialPayment: downPayment, monthlyAmount: money(input.monthlyAmount), acknowledge, knownDuplicates: duplicates.map((d) => d.id) }
+  const payload: SalePayload = { customerId: customer.id, items, initialPayment: downPayment, monthlyAmount, installments, acknowledge, knownDuplicates: duplicates.map((d) => d.id) }
   const lines = products.map((x) => ({
     productId: x.product.id, name: x.product.name, sku: x.product.sku, quantity: x.quantity, price: money(x.price), total: money(x.price * x.quantity),
     storeStockBefore: x.product.quantity, storeStockAfter: x.product.quantity - requested.get(x.product.id)!,
@@ -202,7 +225,8 @@ export async function previewCreditSale(
     title: `Vente à crédit — ${customer.fullName}`,
     payload,
     summary: {
-      amounts: { totalPrice, downPayment, remaining, monthlyAmount: payload.monthlyAmount },
+      amounts: { totalPrice, downPayment, remaining, monthlyAmount },
+      schedule: installments,
       warnings: shown,
       products: lines.map((l) => ({ name: l.name, sku: l.sku, quantity: l.quantity, currentStock: l.storeStockBefore, projectedStock: l.storeStockAfter })),
     },
@@ -210,8 +234,9 @@ export async function previewCreditSale(
   return {
     status: 'READY', ...preview, canConfirm: true, stockChanged: false,
     customer: { customerId: customer.id, name: customer.fullName, phone: customer.phone },
-    items: lines, totalPrice, downPayment, remaining, monthlyAmount: payload.monthlyAmount,
-    numberOfInstallments: Math.ceil(remaining / payload.monthlyAmount), currency: CURRENCY, warnings,
+    items: lines, totalPrice, downPayment, remaining, monthlyAmount,
+    numberOfInstallments: installments.length, installments,
+    dueDatesProposed: remaining > 0 && !input.installments && !input.firstDueDate, currency: CURRENCY, warnings,
     nextStep: NEXT('confirm_credit_sale'),
   }
 }
@@ -224,7 +249,7 @@ export function confirmCreditSale(previewId: string, accepted: boolean, principa
     const sale = await refusable(() => createCreditSale(tx, { ...p, userId: principal.user.id }))
     return {
       status: 'CONFIRMED', creditSaleId: sale.id, totalPrice: sale.totalPrice, downPayment: sale.initialPayment,
-      remaining: money(sale.totalPrice - sale.amountPaid), monthlyAmount: sale.monthlyAmount, stockUpdated: true, currency: CURRENCY,
+      remaining: money(sale.totalPrice - sale.amountPaid), monthlyAmount: sale.monthlyAmount, installments: p.installments, stockUpdated: true, currency: CURRENCY,
     }
   })
 }
@@ -293,6 +318,43 @@ export function confirmPayment(previewId: string, accepted: boolean, principal: 
     await sameBalance(tx, p.creditSaleId, p.amountPaidBefore)
     const payment = await refusable(() => addCreditPayment(tx, { creditSaleId: p.creditSaleId, amount: p.amount, userId: principal.user.id }))
     return { status: 'CONFIRMED', paymentId: payment.id, creditSaleId: p.creditSaleId, amount: payment.amount, balanceAfter: payment.remaining, currency: CURRENCY }
+  })
+}
+
+// ---------- Due dates ----------
+
+type SchedulePayload = { creditSaleId: string; installments: Installment[]; monthlyAmount: number; amountPaidBefore: number }
+
+export async function previewSchedule(input: { creditSaleId: string; reason: string } & Plan, principal: Principal) {
+  const sale = await getSale(input.creditSaleId)
+  if (sale.reversedAt) throw new ToolError('ALREADY_REVERSED', 'This credit sale was reversed.')
+  const remaining = money(sale.totalPrice - sale.amountPaid)
+  if (remaining <= 0) throw new ToolError('NOTHING_TO_PAY', 'This credit sale is already fully paid.')
+  if (!input.installments && !input.firstDueDate) throw new ToolError('INVALID_INPUT', 'Give firstDueDate, or installments with their dates. Ask the user.')
+  const { installments, monthlyAmount } = await planOf({ ...input, monthlyAmount: input.monthlyAmount ?? (input.installments ? undefined : sale.monthlyAmount) }, remaining)
+  const current = scheduleOf(sale)
+  const payload: SchedulePayload = { creditSaleId: sale.id, installments, monthlyAmount, amountPaidBefore: sale.amountPaid }
+  const preview = await createPreview({
+    kind: 'CREDIT_SCHEDULE', principal, title: `Échéances — ${sale.customer.fullName}`, payload,
+    summary: {
+      reason: input.reason, note: sale.productName, amounts: { remaining, monthlyAmount, ...(current.overdueAmount ? { overdue: current.overdueAmount } : {}) },
+      scheduleBefore: current.installments.filter((x) => x.remaining > 0).map((x) => ({ dueDate: x.dueDate, amount: x.remaining })), schedule: installments,
+    },
+  })
+  return {
+    status: 'READY', ...preview, canConfirm: true, creditSaleId: sale.id,
+    customer: { customerId: sale.customer.id, name: sale.customer.fullName, phone: sale.customer.phone }, products: sale.productName, remaining,
+    datesBefore: { source: current.dueDatesSource, overdueAmount: current.overdueAmount, nextDueDate: current.nextDueDate }, installments, monthlyAmount,
+    reason: input.reason, currency: CURRENCY, warnings: [], nextStep: NEXT('confirm_credit_schedule'),
+  }
+}
+
+export function confirmSchedule(previewId: string, principal: Principal) {
+  return confirmPreview(previewId, 'CREDIT_SCHEDULE', principal, 'confirm_credit_schedule', async (tx, row) => {
+    const p = row.payload as unknown as SchedulePayload
+    await sameBalance(tx, p.creditSaleId, p.amountPaidBefore)
+    const done = await refusable(() => setDueDates(tx, p))
+    return { status: 'CONFIRMED', creditSaleId: p.creditSaleId, remaining: done.remaining, installments: p.installments, currency: CURRENCY }
   })
 }
 

@@ -1,17 +1,22 @@
 import { z } from 'zod'
 import { ACTIVE_CREDIT } from '@/lib/credit-service'
 import {
-  OVERDUE_RULE, confirmCorrection, confirmCreditSale, confirmPayment, findCustomers, getSale, loadCreditSales, previewCorrection, previewCreditSale, previewPayment,
+  OVERDUE_RULE, confirmCorrection, confirmCreditSale, confirmPayment, confirmSchedule, findCustomers, getSale, loadCreditSales, previewCorrection, previewCreditSale, previewPayment, previewSchedule,
   resolveCustomer, saleView, scheduleOf, type FullSale,
 } from '@/lib/mcp/credits'
+import { confirmCustomer, previewCustomer } from '@/lib/mcp/customers'
 import { CURRENCY, money, paginate } from '@/lib/mcp/format'
 import { cancelPreview } from '@/lib/mcp/previews'
-import { defineTool, pageArgs, productArgs, type ToolContext } from '@/lib/mcp/tool'
+import { dateArg, defineTool, pageArgs, productArgs, type ToolContext } from '@/lib/mcp/tool'
 
 const customerArg = z.string().trim().min(1).max(150).describe('customerId, full name or phone.')
 const previewIdArg = z.object({ previewId: z.string().min(1).max(100) })
 const confirmArg = previewIdArg.extend({ acknowledgeWarnings: z.boolean().default(false).describe('True only if the user accepted the warnings that have requiresAcknowledgement.') })
 const price = z.number().finite().positive().max(10_000_000)
+const plan = {
+  firstDueDate: dateArg.optional().describe('Date of the first installment, YYYY-MM-DD; the next ones follow each month. Ask when the customer will pay.'),
+  installments: z.array(z.object({ dueDate: dateArg, amount: price })).min(1).max(120).optional().describe('Only for irregular dates or amounts, instead of monthlyAmount and firstDueDate. Must add up to what is left to pay.'),
+}
 const seesProfit = ({ can }: ToolContext) => can('costs:read') && can('financial:read')
 
 function totals(sales: FullSale[]) {
@@ -64,7 +69,7 @@ export const creditTools = [
   defineTool({
     name: 'list_credit_sales',
     title: 'Ventes à crédit',
-    description: 'Credit sales: OPEN = not fully paid, OVERDUE = late on the monthly schedule ("شكون اللي معطل فالخلاص؟"), PAID, REVERSED or ALL. Overdue ones are sorted by days late, the others newest first.',
+    description: 'Credit sales: OPEN = not fully paid, OVERDUE = a due date has passed ("شكون اللي معطل فالخلاص؟"), PAID, REVERSED or ALL. Overdue ones are sorted by days late, the others newest first.',
     input: z.object({ status: z.enum(['OPEN', 'OVERDUE', 'PAID', 'REVERSED', 'ALL']).default('OPEN'), customer: customerArg.optional(), ...pageArgs }),
     scopes: ['credits:read'],
     run: async (a, ctx) => {
@@ -100,12 +105,13 @@ export const creditTools = [
     name: 'preview_credit_sale',
     title: 'Préparer une vente à crédit',
     description:
-      'Step 1 of a credit sale ("بعت ليه بالكريدي") to an existing customer. Give the price agreed with the customer, never one you chose. Units leave from the stores. Shows the total, balance and stock after the sale; nothing is recorded yet. Do not also adjust the stock: the sale does it.',
+      'Step 1 of a credit sale ("بعت ليه بالكريدي") to an existing customer (create a new one first with preview_customer). Give the price agreed with the customer, never one you chose. Units leave from the stores. Shows the total, balance, due dates and stock after the sale; nothing is recorded yet. If dueDatesProposed is true, ask the user to check the dates. Do not also adjust the stock: the sale does it.',
     input: z.object({
       customer: customerArg,
       items: z.array(z.object({ ...productArgs, quantity: z.number().int().positive().max(10_000), price: price.describe('Agreed selling price of one unit, in MAD.') })).min(1).max(30),
       downPayment: z.number().finite().min(0).describe('Paid now (avance, تسبيق), in MAD. 0 if nothing. Ask if unknown.'),
-      monthlyAmount: price.describe('Agreed monthly installment in MAD. Ask if unknown.'),
+      monthlyAmount: price.optional().describe('Agreed monthly installment in MAD. Ask if unknown.'),
+      ...plan,
     }),
     scopes: ['credits:write'],
     effect: 'draft',
@@ -179,12 +185,73 @@ export const creditTools = [
   }),
 
   defineTool({
+    name: 'preview_credit_schedule',
+    title: 'Préparer un changement d’échéances',
+    description: 'Step 1 of changing the due dates of what is still unpaid ("غادي يخلص حتى ل 5 فالشهر"), or of recording real dates on an older sale whose dates are ESTIMATED. The price and payments do not change. Nothing is recorded yet.',
+    input: z.object({ creditSaleId: z.string(), monthlyAmount: price.optional().describe('Only if it changes.'), ...plan, reason: z.string().trim().min(3).max(200).describe('Why, in the user’s words. Ask if not given.') }),
+    scopes: ['credits:write'],
+    effect: 'draft',
+    run: async (a, { principal }) => previewSchedule(a, principal),
+  }),
+
+  defineTool({
+    name: 'confirm_credit_schedule',
+    title: 'Enregistrer les échéances',
+    description: 'Step 2: records the previewed due dates. Only after the user explicitly said yes.',
+    input: previewIdArg,
+    scopes: ['credits:write'],
+    effect: 'commit',
+    run: async ({ previewId }, { principal }) => {
+      const { result, alreadyProcessed } = await confirmSchedule(previewId, principal)
+      return { ...(result as object), alreadyProcessed }
+    },
+  }),
+
+  defineTool({
     name: 'cancel_credit_preview',
     title: 'Annuler une opération de crédit en attente',
     description: 'Cancel a credit sale, payment or correction preview that was not confirmed. Nothing is modified.',
     input: previewIdArg,
     scopes: ['credits:write'],
     effect: 'draft',
-    run: async ({ previewId }, { principal }) => cancelPreview(previewId, ['CREDIT_SALE', 'CREDIT_PAYMENT', 'CREDIT_CORRECTION'], principal.user.id),
+    run: async ({ previewId }, { principal }) => cancelPreview(previewId, ['CREDIT_SALE', 'CREDIT_PAYMENT', 'CREDIT_CORRECTION', 'CREDIT_SCHEDULE'], principal.user.id),
+  }),
+
+  defineTool({
+    name: 'preview_customer',
+    title: 'Préparer un nouveau client',
+    description: 'Step 1 of creating a credit customer. Search first with search_customers. An existing phone is refused, and similar names are listed for the user to check. Never invent a phone or address. Nothing is created yet.',
+    input: z.object({
+      fullName: z.string().trim().min(3).max(150),
+      phone: z.string().trim().min(9).max(30).describe('Required. Ask if unknown.'),
+      address: z.string().trim().max(300).optional(),
+      notes: z.string().trim().max(500).optional(),
+    }),
+    scopes: ['credits:read', 'customers:write'],
+    effect: 'draft',
+    run: async (a, { principal }) => previewCustomer(a, principal),
+  }),
+
+  defineTool({
+    name: 'confirm_customer',
+    title: 'Créer le client',
+    description: 'Step 2: creates the previewed customer. Only after the user explicitly said yes. Safe to repeat.',
+    input: confirmArg,
+    scopes: ['credits:read', 'customers:write'],
+    effect: 'commit',
+    run: async ({ previewId, acknowledgeWarnings }, { principal }) => {
+      const { result, alreadyProcessed } = await confirmCustomer(previewId, acknowledgeWarnings, principal)
+      return { ...(result as object), alreadyProcessed }
+    },
+  }),
+
+  defineTool({
+    name: 'cancel_customer_preview',
+    title: 'Annuler la création d’un client',
+    description: 'Cancel a customer preview that was not confirmed. Nothing is created.',
+    input: previewIdArg,
+    scopes: ['customers:write'],
+    effect: 'draft',
+    run: async ({ previewId }, { principal }) => cancelPreview(previewId, ['CUSTOMER'], principal.user.id),
   }),
 ]

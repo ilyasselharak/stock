@@ -7,7 +7,7 @@ The server decides what is allowed. Nothing relies on the assistant following in
 - The integration is off until an admin enables it.
 - Each person signs in with their own account and must be authorized by an admin.
 - An assistant can do only what **both** the admin granted and the person ticked. This is read from the database on every call, so removing a permission, deactivating a user or disabling the server takes effect immediately.
-- New authorizations start with products, observed selling prices and stock, read only. Costs, invoices, suppliers, sales, profit and customer credit are separate permissions. Changing stock, invoices and credits are three more. Only admins can be allowed to change data.
+- New authorizations start with products, observed selling prices and stock, read only. Costs, invoices, suppliers, sales, profit and customer credit are separate permissions. Changing stock, invoices and credits, and creating customers, are four more. Only admins can be allowed to change data.
 - Dashboard routes check in the database that the account is still an active admin.
 
 ## Sign-in to the app
@@ -29,6 +29,7 @@ The server decides what is allowed. Nothing relies on the assistant following in
 
 ## Changes to data
 
+- `tests/staging.test.ts` tries every changing tool and checks that nothing moves without an approval. A new tool that is not covered fails the tests. Approval needs an admin's session in the app; the assistant's token cannot give it.
 - Every change is a draft, then an admin's approval in the dashboard, then a confirmation. Drafts belong to one user, expire and are hashed, so an altered draft is refused.
 - Stock, cost, invoice, credit, payment and log entry are written in one transaction: all or nothing.
 - A draft is applied once, even if confirmed several times simultaneously. The same supplier and invoice number cannot be recorded twice. Identical credit sales and payments within 24 hours need explicit acceptance.

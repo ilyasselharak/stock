@@ -10,6 +10,8 @@
   https://stock-alpha-tan.vercel.app/api/mcp
   ```
 
+  For staging, use the address of the staging project instead (see [STAGING.md](STAGING.md)).
+
   If you use your own domain, set it as `NEXTAUTH_URL`; the address becomes `https://<your-domain>/api/mcp`.
 
 ## ChatGPT
@@ -65,9 +67,9 @@ Then run `/mcp` and sign in.
 
 A request waits 24 hours for its approval. If the original file could not be attached, the assistant gives you a link to add it (4 MB maximum).
 
-## Credit sales and payments
+## Customers, credit sales and payments
 
-The same steps apply: ask, check the summary, approve in the app, confirm. Give the customer's name or phone, the products, the agreed price, the down payment and the monthly amount. The customer must already exist in the app.
+The same steps apply: ask, check the summary, approve in the app, confirm. Give the customer's name or phone, the products, the agreed price, the down payment and the monthly amount. Say when the first installment is due; otherwise one month later is proposed. For a new customer, give the full name and phone: the customer is created first, with its own approval.
 
 The sale takes the units out of the stock itself. Do not ask for a stock adjustment as well.
 

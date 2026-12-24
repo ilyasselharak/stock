@@ -3,7 +3,7 @@ import { requireAdmin, ApiError } from '@/lib/permissions'
 import { z } from 'zod'
 import { zodMessage } from '@/lib/zod-helper'
 import { apiHandler } from '@/lib/api-handler'
-import { creditStatus, isReversed } from '@/lib/credit-service'
+import { creditStatus, isDownPayment, isReversed, withDownPayment } from '@/lib/credit-service'
 import { audit } from '@/lib/mcp/audit'
 import { runStockTransaction } from '@/lib/stock-service'
 
@@ -45,7 +45,12 @@ export const PUT = apiHandler(async function PUT(request: NextRequest, ctx: Cont
     }
     await tx.creditSale.update({
       where: { id: creditSale.id },
-      data: { amountPaid: newAmountPaid, status: creditStatus(creditSale.totalPrice, newAmountPaid) },
+      data: {
+        amountPaid: newAmountPaid, status: creditStatus(creditSale.totalPrice, newAmountPaid),
+        ...(isDownPayment(payment, { initialPayment: creditSale.initialPayment, payments })
+          ? { initialPayment: newAmount, dueDates: withDownPayment(creditSale.dueDates, newAmount) }
+          : {}),
+      },
     })
     await audit(
       { category: 'ADMIN', action: 'edit_payment', status: 'OK', write: true, userId: session.id, details: { paymentId: id, creditSaleId: creditSale.id, before: payment.amount, after: newAmount } },

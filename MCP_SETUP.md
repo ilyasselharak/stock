@@ -98,11 +98,12 @@ A reversal is refused when the units are no longer where they were received. Pro
 
 The assistant and the *Paiements* page share the same rules (`lib/credit-service.ts`). A credit sale takes its units from the stores once, and stores the purchase cost of that day on each line.
 
-- **Overdue** is derived, because the app stores no due dates: the down payment is due on the day of the sale, then one monthly amount each month.
+- **Due dates** are stored with each sale: a first date, then one amount each month, or any list of dates. They can be changed for what is still unpaid, in *Paiements* or by the assistant. Payments cover the earliest dates first.
+- **Older sales** have no stored dates. Theirs are estimated from the monthly amount and marked as such, until someone records the real ones.
 - **Gross profit** counts on the day of the sale, on the full price, even if it is not paid yet. Sales recorded before this version have no cost, so their profit stays unknown.
 - **Corrections** never delete anything. A wrong payment gets an opposite entry, then the right one. Reversing a sale returns the goods to the stores and cancels its payments.
 - **Duplicates:** the same products for the same customer, or the same amount on the same sale, within 24 hours must be accepted explicitly.
-- New customers are created in the app, not by the assistant.
+- **New customers** can be created by the assistant with the separate permission *Créer des clients*. A phone that already exists is refused, however it is written. A similar name must be accepted explicitly.
 
 ## External stock synchronization
 
@@ -115,7 +116,7 @@ If `STOCK_API_URL` is set, the external total normally replaces the local one. P
 - **Return to the previous version:** redeploy it (on Vercel: *Deployments* → previous one → *Promote*). The old code ignores the new collections and fields, so nothing has to be removed from the database.
 - **Reversed credit sales** are the one exception: the previous version does not know they are reversed and would show their full price as unpaid.
 
-## Tools (51)
+## Tools (56)
 
 Every tool that changes data needs a draft first, then a separate confirmation.
 
@@ -159,7 +160,12 @@ Every tool that changes data needs a draft first, then a separate confirmation.
 | `confirm_credit_payment` | `credits:write` | **Changes data** |
 | `preview_credit_correction` | `credits:write` | Prepares or cancels a draft |
 | `confirm_credit_correction` | `credits:write` | **Changes data** |
+| `preview_credit_schedule` | `credits:write` | Prepares or cancels a draft |
+| `confirm_credit_schedule` | `credits:write` | **Changes data** |
 | `cancel_credit_preview` | `credits:write` | Prepares or cancels a draft |
+| `preview_customer` | `credits:read`, `customers:write` | Prepares or cancels a draft |
+| `confirm_customer` | `credits:read`, `customers:write` | **Changes data** |
+| `cancel_customer_preview` | `customers:write` | Prepares or cancels a draft |
 | `search_suppliers` | `suppliers:read` | Reads |
 | `get_supplier_details` | `suppliers:read` | Reads |
 | `get_supplier_purchase_history` | `suppliers:read`, `costs:read` | Reads |
@@ -180,7 +186,7 @@ Every tool that changes data needs a draft first, then a separate confirmation.
 | `app/api/mcp`, `lib/mcp/server.ts`, `lib/mcp/tools/` | Endpoint and tools |
 | `lib/mcp/purchases.ts`, `lib/mcp/stock-operations.ts`, `lib/mcp/previews.ts` | Drafts and confirmations |
 | `lib/mcp/reversals.ts` | Invoice reversals |
-| `lib/credit-service.ts`, `lib/mcp/credits.ts` | Credit sales and payments |
+| `lib/credit-service.ts`, `lib/mcp/credits.ts`, `lib/mcp/customers.ts` | Credit sales, due dates, payments, customers |
 | `lib/stock-service.ts` | Stock changes, shared with the app's pages |
 | `lib/stock-sync.ts` | External synchronization |
 | `lib/login.ts`, `lib/passwords.ts` | Sign-in limits and password rules |

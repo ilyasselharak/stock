@@ -4,5 +4,6 @@
     "deploymentEnabled": {
       "feat/mcp-integration": false
     }
-  }
+  },
+  "ignoreCommand": "[ \"$VERCEL_GIT_COMMIT_REF\" = \"staging\" ] && [ \"$VERCEL_ENV\" != \"production\" ]"
 }

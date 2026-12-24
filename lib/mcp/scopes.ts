@@ -13,6 +13,7 @@ export const SCOPES = [
   'stock:write',
   'purchases:write',
   'credits:write',
+  'customers:write',
 ] as const
 
 export type Scope = (typeof SCOPES)[number]
@@ -24,7 +25,7 @@ export const DEFAULT_SCOPES: Scope[] = ['products:read', 'prices:read', 'stock:r
 export const SENSITIVE_SCOPES: Scope[] = ['costs:read', 'purchases:read', 'suppliers:read', 'reports:read', 'financial:read', 'credits:read']
 
 // Like everywhere else in the app, only admins can change data.
-export const WRITE_SCOPES: Scope[] = ['stock:write', 'purchases:write', 'credits:write']
+export const WRITE_SCOPES: Scope[] = ['stock:write', 'purchases:write', 'credits:write', 'customers:write']
 
 export const SCOPE_LABELS: Record<Scope, { fr: string; ar: string }> = {
   'products:read': { fr: 'Voir les produits', ar: 'عرض المنتجات' },
@@ -39,6 +40,7 @@ export const SCOPE_LABELS: Record<Scope, { fr: string; ar: string }> = {
   'stock:write': { fr: 'Ajuster et transférer le stock', ar: 'تعديل ونقل المخزون' },
   'purchases:write': { fr: 'Enregistrer et annuler des factures d’achat (modifie le stock)', ar: 'تسجيل وإلغاء فواتير الشراء (يغير المخزون)' },
   'credits:write': { fr: 'Enregistrer et corriger ventes à crédit et paiements', ar: 'تسجيل وتصحيح مبيعات الكريدي والدفعات' },
+  'customers:write': { fr: 'Créer des clients', ar: 'إنشاء زبائن' },
 }
 
 export function isScope(value: string): value is Scope {

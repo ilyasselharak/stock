@@ -19,6 +19,7 @@ type Settings = {
 type AiUser = { id: string; name: string; email: string; role: 'ADMIN' | 'STAFF'; active: boolean; scopes: Scope[] | null }
 type Grant = { id: string; clientName: string; clientId: string; userName: string | null; scopes: Scope[]; createdAt: string; lastUsedAt: string | null; revokedAt: string | null }
 type PreviewProduct = { name: string; sku: string; quantity?: number; currentStock: number; projectedStock: number; previousPrice?: number | null; newPrice?: number }
+type DueRow = { dueDate: string; amount: number }
 type Preview = {
   id: string
   kind: string
@@ -27,7 +28,7 @@ type Preview = {
   documentId: string | null
   approvedAt: string | null
   expiresAt: string
-  summary: { totalTTC?: number; reason?: string; note?: string; amounts?: Record<string, number>; warnings?: string[]; products?: PreviewProduct[] }
+  summary: { totalTTC?: number; reason?: string; note?: string; amounts?: Record<string, number>; warnings?: string[]; products?: PreviewProduct[]; fields?: Record<string, string | null>; similar?: string[]; schedule?: DueRow[]; scheduleBefore?: DueRow[] }
 }
 type Overview = {
   endpoint: string
@@ -367,7 +368,7 @@ function AppsTab({ grants, send }: { grants: Grant[]; send: Send }) {
 }
 
 function ApprovalsTab({ previews, settings, send }: { previews: Preview[]; settings: Settings; send: Send }) {
-  const { t, formatDateTime, formatMoney } = useI18n()
+  const { t, formatDate, formatDateTime, formatMoney } = useI18n()
   const [busy, setBusy] = useState('')
 
   async function decide(id: string, action: 'approve' | 'cancel') {
@@ -403,6 +404,24 @@ function ApprovalsTab({ previews, settings, send }: { previews: Preview[]; setti
               ))}
             </dl>
           )}
+          {p.summary.fields && (
+            <dl className="mt-3 grid grid-cols-1 gap-3 rounded-xl bg-slate-50 p-4 sm:grid-cols-2">
+              {Object.entries(p.summary.fields).filter(([, v]) => v).map(([k, v]) => (
+                <div key={k} className="min-w-0">
+                  <dt className="text-xs text-slate-500">{t(k)}</dt>
+                  <dd className="break-words text-sm font-semibold text-slate-900"><bdi>{v}</bdi></dd>
+                </div>
+              ))}
+            </dl>
+          )}
+          {([['dueDatesBefore', p.summary.scheduleBefore], ['dueDates', p.summary.schedule]] as const).map(([key, rows]) => !!rows?.length && (
+            <div key={key} className="mt-3">
+              <p className="text-xs text-slate-500">{t(key)} ({rows.length})</p>
+              <ul className="mt-1 flex max-h-40 flex-wrap gap-2 overflow-y-auto">
+                {rows.map((x) => <li key={x.dueDate} className="rounded-lg bg-slate-50 px-2.5 py-1 text-xs text-slate-700">{formatDate(x.dueDate)} · <span className="font-semibold">{formatMoney(x.amount)}</span></li>)}
+              </ul>
+            </div>
+          ))}
           {!!p.summary.products?.length && <div className="mt-3 overflow-x-auto">
             <table className="w-full min-w-[480px] text-sm">
               <thead>
@@ -425,6 +444,7 @@ function ApprovalsTab({ previews, settings, send }: { previews: Preview[]; setti
               </tbody>
             </table>
           </div>}
+          {!!p.summary.similar?.length && <p className="mt-3 text-sm text-slate-700">{t('aiSimilarCustomers')} : <bdi>{p.summary.similar.join(', ')}</bdi></p>}
           {!!p.summary.warnings?.length && (
             <ul className="mt-3 list-disc space-y-1 rounded-xl bg-amber-50 py-3 pe-4 ps-8 text-sm text-amber-800">
               {p.summary.warnings.map((w) => <li key={w}>{t(`aiWarn_${w}`)}</li>)}

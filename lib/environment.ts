@@ -8,4 +8,6 @@ export function checkDatabase(env: Record<string, string | undefined> = process.
   if (!isStaging(env)) return
   const name = env.DATABASE_URL?.split('?')[0].split('/')[3] ?? ''
   if (!/staging/i.test(name)) throw new Error('Staging refuses to start: the database name in DATABASE_URL must contain "staging"')
+  // The real stock system belongs to production.
+  if (env.STOCK_API_URL) throw new Error('Staging refuses to start: remove STOCK_API_URL, staging must not be connected to the real stock system')
 }

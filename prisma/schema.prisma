@@ -101,6 +101,15 @@ model Customer {
   creditSales CreditSale[]
 }
 
+// One date on which money is due. amounts of a sale add up to its total price.
+type CreditDue {
+  // YYYY-MM-DD, in Morocco
+  dueDate String
+  amount  Float
+  // DOWN_PAYMENT | INSTALLMENT | PAID_BEFORE (what was already paid when the dates were changed)
+  kind    String
+}
+
 model CreditSale {
   id            String   @id @default(auto()) @map("_id") @db.ObjectId
   customerId    String   @db.ObjectId
@@ -117,6 +126,9 @@ model CreditSale {
 
   payments Payment[]
   items    CreditSaleItem[]
+
+  // Agreed due dates. Empty on older sales, whose dates are estimated from monthlyAmount.
+  dueDates CreditDue[]
 
   // Set when the sale was reversed: goods are back in stock and it no longer counts anywhere.
   reversedAt     DateTime?

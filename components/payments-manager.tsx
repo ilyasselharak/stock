@@ -25,7 +25,16 @@ type CreditSaleItem = {
   total: number
 }
 
+type Schedule = {
+  remaining: number
+  overdueAmount: number | null
+  nextDueDate: string | null
+  dueDatesSource: 'RECORDED' | 'ESTIMATED' | null
+  installments: { dueDate: string; amount: number; remaining: number; status: 'PAID' | 'LATE' | 'PARTIALLY_PAID' | 'UPCOMING' }[]
+}
+
 type CreditSale = {
+  schedule: Schedule | null
   id: string
   productName: string
   totalPrice: number
@@ -187,8 +196,20 @@ function CustomerSearch({
   )
 }
 
+/** Today plus one month, as proposed to the user for a first installment. */
+function inOneMonth() {
+  const d = new Date()
+  const day = d.getDate()
+  d.setDate(1)
+  d.setMonth(d.getMonth() + 1)
+  d.setDate(Math.min(day, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()))
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+const DUE_COLORS = { PAID: 'bg-emerald-50 text-emerald-700', LATE: 'bg-rose-50 text-rose-700', PARTIALLY_PAID: 'bg-amber-50 text-amber-700', UPCOMING: 'bg-slate-100 text-slate-600' }
+
 export default function PaymentsManager({ isAdmin }: { isAdmin: boolean }) {
-  const { t, formatMoney, formatDateTime } = useI18n()
+  const { t, formatMoney, formatDate, formatDateTime } = useI18n()
   const { toast } = useToast()
   const [creditSales, setCreditSales] = useState<CreditSale[]>([])
   const [customers, setCustomers] = useState<Customer[]>([])
@@ -199,11 +220,15 @@ export default function PaymentsManager({ isAdmin }: { isAdmin: boolean }) {
 
   const [createOpen, setCreateOpen] = useState(false)
   const [saving, setSaving] = useState(false)
-  const [form, setForm] = useState({ customerId: '', initialPayment: '0', monthlyAmount: '' })
+  const [form, setForm] = useState({ customerId: '', initialPayment: '0', monthlyAmount: '', firstDueDate: '' })
   const [cart, setCart] = useState<CartItem[]>([])
   const [selectedProduct, setSelectedProduct] = useState('')
   const [selectedQty, setSelectedQty] = useState('1')
   const [selectedPrice, setSelectedPrice] = useState('')
+
+  const [datesOf, setDatesOf] = useState<CreditSale | null>(null)
+  const [dates, setDates] = useState({ firstDueDate: '', monthlyAmount: '' })
+  const [datesSaving, setDatesSaving] = useState(false)
 
   const [payModal, setPayModal] = useState<CreditSale | null>(null)
   const [payAmount, setPayAmount] = useState('')
@@ -254,7 +279,7 @@ export default function PaymentsManager({ isAdmin }: { isAdmin: boolean }) {
   }, [])
 
   function openCreate() {
-    setForm({ customerId: '', initialPayment: '0', monthlyAmount: '' })
+    setForm({ customerId: '', initialPayment: '0', monthlyAmount: '', firstDueDate: inOneMonth() })
     setCart([])
     setSelectedProduct('')
     setSelectedQty('1')
@@ -325,6 +350,7 @@ export default function PaymentsManager({ isAdmin }: { isAdmin: boolean }) {
           })),
           initialPayment: parseFloat(form.initialPayment) || 0,
           monthlyAmount: parseFloat(form.monthlyAmount),
+          firstDueDate: form.firstDueDate || undefined,
         }),
       })
       const data = await res.json()
@@ -343,6 +369,35 @@ export default function PaymentsManager({ isAdmin }: { isAdmin: boolean }) {
   function openPay(cs: CreditSale) {
     setPayModal(cs)
     setPayAmount('')
+  }
+
+  function openDates(cs: CreditSale) {
+    setDates({ firstDueDate: cs.schedule?.nextDueDate ?? inOneMonth(), monthlyAmount: String(cs.monthlyAmount) })
+    setDatesOf(cs)
+  }
+
+  async function saveDates(e: React.FormEvent) {
+    e.preventDefault()
+    if (!datesOf) return
+    setDatesSaving(true)
+    try {
+      const res = await fetch(`/api/creditsales?id=${datesOf.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ firstDueDate: dates.firstDueDate, monthlyAmount: parseFloat(dates.monthlyAmount) }),
+      })
+      const data = await res.json()
+      if (!res.ok) {
+        toast(data.error || 'Error', 'error')
+        return
+      }
+      toast(t('dueDatesChanged'))
+      setDatesOf(null)
+      setDetail(null)
+      fetchData(page)
+    } finally {
+      setDatesSaving(false)
+    }
   }
 
   function numberOfPayments(cs: CreditSale) {
@@ -454,7 +509,11 @@ export default function PaymentsManager({ isAdmin }: { isAdmin: boolean }) {
                       <td className={`px-4 py-3 font-semibold ${remaining > 0 ? 'text-rose-600' : 'text-slate-500'}`}>
                         {formatMoney(remaining)}
                       </td>
-                      <td className="px-4 py-3 text-slate-600">{formatMoney(cs.monthlyAmount)}</td>
+                      <td className="px-4 py-3 text-slate-600">
+                        {formatMoney(cs.monthlyAmount)}
+                        {cs.schedule?.nextDueDate && <p className="whitespace-nowrap text-xs text-slate-400">{t('nextPayment')} : {formatDate(cs.schedule.nextDueDate)}</p>}
+                        {!!cs.schedule?.overdueAmount && <p className="whitespace-nowrap text-xs font-medium text-rose-600">{t('due_LATE')} : {formatMoney(cs.schedule.overdueAmount)}</p>}
+                      </td>
                       <td className="px-4 py-3 text-slate-600">{numberOfPayments(cs)}</td>
                       <td className="px-4 py-3">{cs.reversedAt ? <span className="inline-flex rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-600">{t('reversed')}</span> : <StatusBadge status={cs.status} t={t} />}</td>
                       <td className="px-4 py-3 text-right">
@@ -555,9 +614,10 @@ export default function PaymentsManager({ isAdmin }: { isAdmin: boolean }) {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <Input label={t('monthlyAmount')} type="number" step="0.01" min="0" value={form.monthlyAmount} onChange={(v) => setForm((f) => ({ ...f, monthlyAmount: v }))} required />
             <Input label={t('initialPayment')} type="number" step="0.01" min="0" value={form.initialPayment} onChange={(v) => setForm((f) => ({ ...f, initialPayment: v }))} />
+            <Input label={t('firstDueDate')} type="date" value={form.firstDueDate} onChange={(v) => setForm((f) => ({ ...f, firstDueDate: v }))} required />
           </div>
 
           <div className="flex justify-end gap-3 pt-2">
@@ -595,7 +655,21 @@ export default function PaymentsManager({ isAdmin }: { isAdmin: boolean }) {
         )}
       </Modal>
 
-      <DetailModal creditSale={detail} onClose={() => setDetail(null)} t={t} formatMoney={formatMoney} formatDateTime={formatDateTime} onEditPayment={isAdmin ? openEditPayment : undefined} />
+      <Modal open={!!datesOf} onClose={() => { if (!datesSaving) setDatesOf(null) }} title={t('dueDatesChange')}>
+        {datesOf && (
+          <form onSubmit={saveDates} className="space-y-4">
+            <p className="text-sm text-slate-600">{datesOf.customer.fullName} · {t('remaining')} : <span className="font-semibold text-rose-600">{formatMoney(datesOf.totalPrice - datesOf.amountPaid)}</span></p>
+            <Input label={t('firstDueDate')} type="date" value={dates.firstDueDate} onChange={(v) => setDates((d) => ({ ...d, firstDueDate: v }))} required />
+            <Input label={t('monthlyAmount')} type="number" step="0.01" min="0.01" value={dates.monthlyAmount} onChange={(v) => setDates((d) => ({ ...d, monthlyAmount: v }))} required />
+            <div className="flex justify-end gap-3 pt-2">
+              <Button variant="secondary" onClick={() => setDatesOf(null)} disabled={datesSaving}>{t('cancel')}</Button>
+              <Button type="submit" loading={datesSaving}>{t('save')}</Button>
+            </div>
+          </form>
+        )}
+      </Modal>
+
+      <DetailModal creditSale={detail} onClose={() => setDetail(null)} t={t} formatMoney={formatMoney} formatDate={formatDate} formatDateTime={formatDateTime} onEditDates={isAdmin ? (cs) => { setDetail(null); openDates(cs) } : undefined} onEditPayment={isAdmin ? openEditPayment : undefined} />
 
       {/* Edit payment modal */}
       <Modal open={editPaymentOpen} onClose={() => { if (!editSaving) setEditPaymentOpen(false) }} title={t('editPayment')}>
@@ -640,14 +714,18 @@ function DetailModal({
   onClose,
   t,
   formatMoney,
+  formatDate,
   formatDateTime,
+  onEditDates,
   onEditPayment,
 }: {
   creditSale: CreditSale | null
   onClose: () => void
   t: (k: string) => string
   formatMoney: (n: number) => string
+  formatDate: (d: string) => string
   formatDateTime: (d: string) => string
+  onEditDates?: (cs: CreditSale) => void
   onEditPayment?: (p: Payment) => void
 }) {
   if (!creditSale) return null
@@ -663,6 +741,25 @@ function DetailModal({
           <div><p className="text-xs text-slate-500">{t('remaining')}</p><p className="font-semibold text-rose-600">{formatMoney(remaining)}</p></div>
           <div><p className="text-xs text-slate-500">{t('monthlyAmount')}</p><p className="font-semibold text-slate-900">{formatMoney(creditSale.monthlyAmount)}</p></div>
         </div>
+
+        {!!creditSale.schedule?.installments.length && (
+          <div>
+            <div className="mb-2 flex items-center justify-between gap-3">
+              <p className="text-sm font-semibold text-slate-700">{t('dueDates')}</p>
+              {onEditDates && remaining > 0 && <button type="button" onClick={() => onEditDates(creditSale)} className="text-sm font-medium text-indigo-600 hover:underline">{t('dueDatesChange')}</button>}
+            </div>
+            {creditSale.schedule.dueDatesSource === 'ESTIMATED' && <p className="mb-2 text-xs text-amber-700">{t('dueDatesEstimated')}</p>}
+            <ul className="max-h-60 divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-200 text-sm">
+              {creditSale.schedule.installments.map((x, i) => (
+                <li key={i} className="flex items-center justify-between gap-3 px-3 py-2">
+                  <span className="text-slate-600">{formatDate(x.dueDate)}</span>
+                  <span className="ms-auto font-medium text-slate-800">{formatMoney(x.amount)}</span>
+                  <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${DUE_COLORS[x.status]}`}>{t(`due_${x.status}`)}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
 
         <div>
           <p className="mb-2 text-sm font-semibold text-slate-700">{t('products')} ({creditSale.items?.length ?? 0})</p>

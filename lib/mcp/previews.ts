@@ -7,7 +7,7 @@ import type { Principal } from '@/lib/mcp/oauth'
 import { audit } from '@/lib/mcp/audit'
 import { runStockTransaction } from '@/lib/stock-service'
 
-export type PreviewKind = 'PURCHASE_INVOICE' | 'INVOICE_REVERSAL' | 'CREDIT_SALE' | 'CREDIT_PAYMENT' | 'CREDIT_CORRECTION' | 'STOCK_ADJUSTMENT' | 'WAREHOUSE_TRANSFER'
+export type PreviewKind = 'PURCHASE_INVOICE' | 'INVOICE_REVERSAL' | 'CREDIT_SALE' | 'CREDIT_PAYMENT' | 'CREDIT_CORRECTION' | 'CREDIT_SCHEDULE' | 'CUSTOMER' | 'STOCK_ADJUSTMENT' | 'WAREHOUSE_TRANSFER'
 
 function hashPayload(kind: string, userId: string, payload: unknown): string {
   return sha256(canonicalJson({ kind, userId, payload }))

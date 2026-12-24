@@ -6,8 +6,10 @@ import * as paymentRoute from '@/app/api/payments/[id]/route'
 import * as customersRoute from '@/app/api/customers/route'
 import { addMonths, creditSchedule } from '@/lib/credit-service'
 import { getReportData } from '@/lib/reports-data'
+import { similarNames } from '@/lib/mcp/customers'
 import type { Principal } from '@/lib/mcp/oauth'
 import { SCOPES } from '@/lib/mcp/scopes'
+import { addDays, localDate } from '@/lib/mcp/time'
 import { call, createProduct, principalFor, prisma, resetDatabase } from './helpers'
 
 const session = vi.hoisted(() => ({ user: null as null | { id: string; role: string } }))
@@ -206,6 +208,111 @@ describe('schedule', () => {
   })
 })
 
+describe('due dates', () => {
+  const today = localDate()
+  const dates = (r: { installments: { dueDate: string; amount: number }[] }) => r.installments.map((x) => [x.dueDate, x.amount])
+
+  it('are fixed in the preview and stored with the sale', async () => {
+    const first = addDays(today, 12)
+    const p = await preview({ monthlyAmount: 500, firstDueDate: first })
+    const expected = [[first, 500], [addMonths(first, 1), 500], [addMonths(first, 2), 200]]
+    expect(dates(p)).toEqual(expected)
+    expect(p.dueDatesProposed).toBe(false)
+    expect((await preview()).dueDatesProposed).toBe(true)
+    const { creditSaleId } = await call(admin, 'confirm_credit_sale', { previewId: p.previewId })
+    const sale = await call(admin, 'get_credit_sale', { creditSaleId })
+    expect(sale).toMatchObject({ dueDatesSource: 'RECORDED', nextDueDate: first, nextDueAmount: 500, overdueAmount: 0 })
+    expect(dates(sale)).toEqual([[today, 400], ...expected])
+  })
+
+  it('may be irregular, but must be real, future and add up', async () => {
+    const plan = (...installments: [string, number][]) => preview({ monthlyAmount: undefined, installments: installments.map(([dueDate, amount]) => ({ dueDate, amount })) })
+    const [a, b] = [addDays(today, 5), addDays(today, 40)]
+    expect(dates(await plan([b, 900], [a, 300]))).toEqual([[a, 300], [b, 900]])
+    for (const wrong of [plan([a, 300]), plan([a, 600], [a, 600]), plan([addDays(today, -1), 1200]), plan(['2027-02-30', 1200]), preview({ firstDueDate: addDays(today, -3) }), preview({ monthlyAmount: 1 })]) {
+      expect((await wrong).failed).toBe('REJECTED')
+    }
+    expect((await preview({ monthlyAmount: undefined })).failed).toBe('INVALID_INPUT')
+  })
+
+  it('decide what is late, payments covering the earliest first', async () => {
+    const { creditSaleId } = await sell()
+    const [d1, d2, d3] = [addDays(today, -40), addDays(today, -10), addDays(today, 20)]
+    await prisma.creditSale.update({ where: { id: creditSaleId }, data: { dueDates: [{ dueDate: addDays(today, -70), amount: 400, kind: 'DOWN_PAYMENT' }, ...[d1, d2, d3].map((dueDate) => ({ dueDate, amount: 400, kind: 'INSTALLMENT' }))] } })
+    expect(await call(admin, 'get_credit_sale', { creditSaleId })).toMatchObject({ overdueAmount: 800, overdueSince: d1, daysLate: 40, nextDueDate: d3 })
+    await pay(500)
+    const sale = await call(admin, 'get_credit_sale', { creditSaleId })
+    expect(sale).toMatchObject({ overdueAmount: 300, overdueSince: d2, daysLate: 10 })
+    expect(sale.installments.map((x: { status: string }) => x.status)).toEqual(['PAID', 'PAID', 'LATE', 'UPCOMING'])
+  })
+
+  it('can be changed for what is unpaid, and recorded on an older sale', async () => {
+    const { creditSaleId } = await sell()
+    await pay(200)
+    await prisma.creditSale.update({ where: { id: creditSaleId }, data: { dueDates: [], createdAt: new Date(Date.now() - 100 * 86_400_000) } })
+    expect(await call(admin, 'get_credit_sale', { creditSaleId })).toMatchObject({ dueDatesSource: 'ESTIMATED', overdueAmount: 400 })
+    const first = addDays(today, 7)
+    const p = await call(admin, 'preview_credit_schedule', { creditSaleId, firstDueDate: first, monthlyAmount: 500, reason: 'accord avec le client' })
+    expect(dates(p)).toEqual([[first, 500], [addMonths(first, 1), 500]])
+    const stale = await call(admin, 'preview_credit_schedule', { creditSaleId, firstDueDate: first, reason: 'accord' })
+    expect((await call(admin, 'confirm_credit_schedule', { previewId: p.previewId })).status).toBe('CONFIRMED')
+    expect(await call(admin, 'get_credit_sale', { creditSaleId })).toMatchObject({ dueDatesSource: 'RECORDED', overdueAmount: 0, nextDueDate: first, amountPaid: 600, remaining: 1000, monthlyAmount: 500 })
+    await pay(100)
+    expect((await call(admin, 'confirm_credit_schedule', { previewId: stale.previewId })).failed).toBe('STALE_PREVIEW')
+  })
+
+  it('still add up when the down payment is corrected', async () => {
+    const { creditSaleId } = await sell({ monthlyAmount: 600 })
+    const sum = async () => (await prisma.creditSale.findUniqueOrThrow({ where: { id: creditSaleId } })).dueDates.map((d) => d.amount)
+    const [down] = await prisma.payment.findMany()
+    const change = async (paymentId: string, newAmount: number) =>
+      call(admin, 'confirm_credit_correction', { previewId: (await call(admin, 'preview_credit_correction', { action: 'CORRECT_PAYMENT', paymentId, newAmount, reason: 'erreur' })).previewId })
+    const { newPaymentId } = await change(down.id, 100)
+    expect(await sum()).toEqual([100, 600, 900])
+    await change(newPaymentId, 1100)
+    expect(await sum()).toEqual([1100, 500])
+  })
+})
+
+describe('new customer', () => {
+  const create = (over: object = {}) => call(admin, 'preview_customer', { fullName: 'Karim Bennani', phone: '0655443322', address: 'Salé', ...over })
+  const confirm = (previewId: string, acknowledgeWarnings = false) => call(admin, 'confirm_customer', { previewId, acknowledgeWarnings })
+
+  it('is created once, after the confirmation, and can buy on credit', async () => {
+    const p = await create()
+    expect(p).toMatchObject({ status: 'READY', warnings: [], customer: { notes: null } })
+    expect(await prisma.customer.count()).toBe(1)
+    const done = await Promise.all([1, 2, 3].map(() => confirm(p.previewId)))
+    expect(done.filter((d) => !d.alreadyProcessed)).toHaveLength(1)
+    expect(await prisma.customer.count()).toBe(2)
+    expect((await sell({ customer: done[0].customerId })).status).toBe('CONFIRMED')
+  })
+
+  it('is refused when the phone exists, however it is written', async () => {
+    for (const phone of ['06 12 34 56 78', '+212612345678', '00212 (0)6-12-34-56-78']) {
+      expect(await create({ phone })).toMatchObject({ failed: 'DUPLICATE_CUSTOMER', customers: [{ customerId: customer.id }] })
+    }
+    expect((await create({ phone: '061234567890123456' })).failed).toBe('INVALID_PHONE')
+    expect((await create({ phone: 'pas de tel' })).failed).toBe('INVALID_PHONE')
+  })
+
+  it('warns about a similar name, and stops two simultaneous creations', async () => {
+    const p = await create({ fullName: 'Alami Fatma Zahra' })
+    expect(p.warnings[0]).toMatchObject({ code: 'SIMILAR_CUSTOMER_EXISTS', customers: [{ customerId: customer.id }] })
+    expect((await confirm(p.previewId)).failed).toBe('WARNINGS_NOT_ACKNOWLEDGED')
+    const [a, b] = [await create(), await create({ phone: '+212 655 44 33 22' })]
+    const both = await Promise.all([a, b].map((x) => confirm(x.previewId)))
+    expect(both.map((r) => r.status ?? r.failed).sort()).toEqual(['CONFIRMED', 'DUPLICATE_CUSTOMER'])
+    expect(similarNames('Karim Alami', 'Fatima Alami')).toBe(false)
+    expect(similarNames('فاطمة الزهراء', 'فاطمه الزهراء')).toBe(true)
+  })
+
+  it('needs its own permission', async () => {
+    const seller = await principalFor('ADMIN', SCOPES.filter((s) => s !== 'customers:write'))
+    expect((await call(seller, 'preview_customer', { fullName: 'Karim Bennani', phone: '0655443322' })).failed).toBe('FORBIDDEN')
+  })
+})
+
 describe('credit pages of the app', () => {
   const body = () => ({ customerId: customer.id, items: [{ productId: oven.id, productName: 'Four', quantity: 2, price: 800 }], initialPayment: 400, monthlyAmount: 200 })
 
@@ -235,5 +342,20 @@ describe('credit pages of the app', () => {
     const p = await call(admin, 'preview_credit_correction', { action: 'REVERSE_PAYMENT', paymentId: sale.payments[0].id, reason: 'jamais reçu' })
     await call(admin, 'confirm_credit_correction', { previewId: p.previewId })
     expect((await edit(sale.payments[0].id, 100)).status).toBe(409)
+  })
+
+  it('store the due dates, show them, and log a change', async () => {
+    const first = addDays(localDate(), 10)
+    const sale = await (await web(creditRoute.POST, 'POST', { ...body(), firstDueDate: first })).json()
+    const shown = async () => (await (await web(creditRoute.GET, 'GET')).json()).creditSales[0].schedule
+    expect(await shown()).toMatchObject({ dueDatesSource: 'RECORDED', nextDueDate: first })
+    const put = (b: object) => creditRoute.PUT(new NextRequest(`http://localhost:3000/api/creditsales?id=${sale.id}`, { method: 'PUT', body: JSON.stringify(b) }))
+    expect((await put({ firstDueDate: '2020-01-01', monthlyAmount: 300 })).status).toBe(400)
+    const later = addDays(localDate(), 30)
+    expect((await put({ firstDueDate: later, monthlyAmount: 300 })).status).toBe(200)
+    expect(await shown()).toMatchObject({ nextDueDate: later, nextDueAmount: 300 })
+    expect(await prisma.mcpAuditLog.count({ where: { action: 'edit_due_dates', write: true } })).toBe(1)
+    session.user = { id: admin.user.id, role: 'STAFF' }
+    expect((await put({ firstDueDate: later, monthlyAmount: 300 })).status).toBe(403)
   })
 })
