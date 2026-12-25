@@ -15,6 +15,7 @@ The server decides what is allowed. Nothing relies on the assistant following in
 - 10 attempts per account and address, and 50 per address, every 15 minutes; 200 per account every hour. Attempts are counted before the password is checked.
 - New passwords need at least 10 characters. Easily guessed ones are refused.
 - Older versions of `prisma/seed.ts` contained passwords, which remain readable in the repository's history. They are refused at sign-in. Change them before deploying (see [MCP_SETUP.md](MCP_SETUP.md)).
+- **Mot de passe oublié** creates a code that is never sent: it is read in the database, collection `PasswordReset`. Anyone who can read that collection can take over an account, so limit who has access to the database. A code works once, for 30 minutes. The page does not say whether an account exists.
 - Changing a password disconnects that user's assistants.
 - `prisma/seed.ts` now takes the first admin's email and password from the environment.
 

@@ -4,7 +4,8 @@ import { NextResponse, type NextRequest } from 'next/server'
 // /api/public/* checks its own auth (STOCK_SHARE_KEY) so other apps can read stock levels
 // /api/mcp and /api/oauth/* check their own tokens; /oauth/authorize redirects to the login itself
 // (keeping the request to come back to); /.well-known/oauth-* is public discovery metadata
-const publicPaths = ['/login', '/api/auth', '/api/stock/sync', '/api/public/', '/api/oauth/', '/oauth/authorize', '/.well-known/oauth-']
+// /api/password-reset is for people who cannot sign in; it needs a code read in the database
+const publicPaths = ['/login', '/api/password-reset', '/api/auth', '/api/stock/sync', '/api/public/', '/api/oauth/', '/oauth/authorize', '/.well-known/oauth-']
 
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl

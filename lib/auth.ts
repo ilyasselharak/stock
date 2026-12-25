@@ -1,7 +1,7 @@
 import { NextAuthOptions } from 'next-auth'
 import { getServerSession } from 'next-auth/next'
 import CredentialsProvider from 'next-auth/providers/credentials'
-import { checkLogin } from '@/lib/login'
+import { LoginBlocked, checkLogin } from '@/lib/login'
 
 export const authOptions: NextAuthOptions = {
   providers: [
@@ -14,7 +14,14 @@ export const authOptions: NextAuthOptions = {
       async authorize(credentials, req) {
         const forwarded = req?.headers?.['x-forwarded-for']
         const ip = typeof forwarded === 'string' ? forwarded.split(',')[0].trim().slice(0, 60) : null
-        return checkLogin(credentials?.email, credentials?.password, ip)
+        try {
+          return await checkLogin(credentials?.email, credentials?.password, ip)
+        } catch (err) {
+          if (err instanceof LoginBlocked) throw err
+          // Otherwise the database error would be shown in the address, or look like a wrong password.
+          console.error('[auth]', err)
+          throw new LoginBlocked('UNAVAILABLE')
+        }
       },
     }),
   ],

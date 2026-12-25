@@ -426,6 +426,16 @@ model McpAuditLog {
   @@index([date])
 }
 
+// A forgotten password. The owner reads `code` here, in the database: it is never sent.
+model PasswordReset {
+  // The user's id.
+  id        String   @id @map("_id") @db.ObjectId
+  email     String
+  code      String
+  createdAt DateTime
+  expiresAt DateTime
+}
+
 model McpRateLimit {
   id        String   @id @map("_id")
   count     Int
