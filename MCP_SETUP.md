@@ -116,7 +116,7 @@ If `STOCK_API_URL` is set, the external total normally replaces the local one. P
 - **Return to the previous version:** redeploy it (on Vercel: *Deployments* → previous one → *Promote*). The old code ignores the new collections and fields, so nothing has to be removed from the database.
 - **Reversed credit sales** are the one exception: the previous version does not know they are reversed and would show their full price as unpaid.
 
-## Tools (58)
+## Tools (63)
 
 Every tool that changes data needs a draft first, then a separate confirmation.
 
@@ -129,6 +129,11 @@ Every tool that changes data needs a draft first, then a separate confirmation.
 | `get_product_stock` | `stock:read` | Reads |
 | `get_product_history` | `products:read` | Reads |
 | `compare_products` | `products:read` | Reads |
+| `preview_product` | `products:write` | Prepares or cancels a draft |
+| `confirm_product` | `products:write` | **Changes data** |
+| `preview_product_edit` | `products:write` | Prepares or cancels a draft |
+| `confirm_product_edit` | `products:write` | **Changes data** |
+| `cancel_product_preview` | `products:write` | Prepares or cancels a draft |
 | `preview_purchase_invoice` | `purchases:write` | Prepares or cancels a draft |
 | `confirm_purchase_invoice` | `purchases:write` | **Changes data** |
 | `cancel_invoice_preview` | `purchases:write` | Prepares or cancels a draft |
@@ -188,6 +193,7 @@ Every tool that changes data needs a draft first, then a separate confirmation.
 | `app/api/mcp`, `lib/mcp/server.ts`, `lib/mcp/tools/` | Endpoint and tools |
 | `lib/mcp/purchases.ts`, `lib/mcp/stock-operations.ts`, `lib/mcp/previews.ts` | Drafts and confirmations |
 | `lib/mcp/inventory.ts`, `lib/mcp/identify.ts`, `lib/product-codes.ts` | Inventories, labels, models and barcodes |
+| `lib/mcp/product-editor.ts` | New products and edits |
 | `lib/mcp/reversals.ts` | Invoice reversals |
 | `lib/credit-service.ts`, `lib/mcp/credits.ts`, `lib/mcp/customers.ts` | Credit sales, due dates, payments, customers |
 | `lib/stock-service.ts` | Stock changes, shared with the app's pages |

@@ -49,6 +49,8 @@ describe('approval', () => {
         ['preview_credit_correction', { action: 'CORRECT_PAYMENT', paymentId: payments[0].paymentId, newAmount: 700, reason: 'erreur' }],
       ],
       confirm_customer: [['preview_customer', { fullName: 'Rachid Nouveau', phone: '0600000199' }]],
+      confirm_product: [['preview_product', { name: 'Marque Test Hotte 60cm', sku: 'HT-60', purchasePrice: 500, magasins: 2, entrepot: 1 }]],
+      confirm_product_edit: [['preview_product_edit', { productId: product.id, name: 'Nom corrigé', purchasePrice: 999, sku: 'TO-12K-B' }]],
     }
     // A changing tool added later must be added here too.
     expect(Object.keys(changes).sort()).toEqual(TOOLS.filter((t) => t.effect === 'commit').map((t) => t.name).sort())

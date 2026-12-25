@@ -79,6 +79,22 @@ If something was sold or ordered after an exact count, that inventory is refused
 
 For sales use a credit sale or the *Ventes* page, not an inventory.
 
+## Create or edit a product
+
+Needs the permission *Créer et modifier des produits*. If ChatGPT was connected before this permission existed: an admin ticks it in *Autorisations*, then you refresh the plugin, disconnect, reconnect and tick it.
+
+| You say | Result |
+|---|---|
+| زيد هاد المنتج، شريتو ب 3200، كاينين 2 فالمحل *(with a photo of the label)* | A new product with its purchase price and first stock, to approve |
+| Change le nom de IT-45 en « Itimat Four 45L noir » | Old name → new name, to approve |
+| بدل ثمن الشراء ديال DK-105 ل 1450 | Old price → new price, to approve |
+
+- Reference, model and barcode must be free. If a similar product exists, it asks whether it is the same one.
+- Without a reference, the model on the label is used.
+- The price is what the shop pays. The app stores no selling price.
+- Changing a reference (SKU) breaks the link with ElectroDarna orders until it is changed there too.
+- Quantities of an existing product are changed with an inventory. A product cannot be deleted, and its picture is added in *Produits*.
+
 ## Add a purchase invoice
 
 1. Send the photo or PDF and ask to add it to the stock.

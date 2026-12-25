@@ -28,7 +28,7 @@ type Preview = {
   documentId: string | null
   approvedAt: string | null
   expiresAt: string
-  summary: { totalTTC?: number; reason?: string; note?: string; amounts?: Record<string, number>; warnings?: string[]; products?: PreviewProduct[]; fields?: Record<string, string | null>; codes?: { name: string; field: string; before: string | null; after: string }[]; similar?: string[]; schedule?: DueRow[]; scheduleBefore?: DueRow[] }
+  summary: { totalTTC?: number; reason?: string; note?: string; amounts?: Record<string, number>; warnings?: string[]; products?: PreviewProduct[]; fields?: Record<string, string | null>; codes?: { name: string; field: string; before: string | null; after: string | null }[]; similar?: string[]; schedule?: DueRow[]; scheduleBefore?: DueRow[] }
 }
 type Overview = {
   endpoint: string
@@ -452,7 +452,14 @@ function ApprovalsTab({ previews, settings, send }: { previews: Preview[]; setti
               </tbody>
             </table>
           </div>}
-          {p.summary.codes?.map((c) => <p key={c.name + c.field} className="mt-2 text-sm text-slate-700">{c.name} · {t(c.field)} : <bdi>{c.before ?? '—'}</bdi> → <bdi className="font-semibold">{c.after}</bdi></p>)}
+          {p.summary.codes?.map((c) => (
+            <p key={c.name + c.field} className="mt-3 text-sm text-slate-700">
+              {/* An edit already has the product's name as title. */}
+              <span className="block text-xs text-slate-500">{p.summary.products && <><bdi>{c.name}</bdi> · </>}{t(c.field)}</span>
+              {/* Always left to right, so that the arrow points to the new value in Arabic too. */}
+              <span dir="ltr" className="inline-block break-words"><bdi>{c.before ?? '—'}</bdi> → <bdi className="font-semibold text-slate-900">{c.after ?? '—'}</bdi></span>
+            </p>
+          ))}
           {!!p.summary.similar?.length && <p className="mt-3 text-sm text-slate-700">{t('aiSimilarCustomers')} : <bdi>{p.summary.similar.join(', ')}</bdi></p>}
           {!!p.summary.warnings?.length && (
             <ul className="mt-3 list-disc space-y-1 rounded-xl bg-amber-50 py-3 pe-4 ps-8 text-sm text-amber-800">

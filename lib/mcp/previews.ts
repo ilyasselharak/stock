@@ -7,7 +7,7 @@ import type { Principal } from '@/lib/mcp/oauth'
 import { audit } from '@/lib/mcp/audit'
 import { runStockTransaction } from '@/lib/stock-service'
 
-export type PreviewKind = 'PURCHASE_INVOICE' | 'INVOICE_REVERSAL' | 'CREDIT_SALE' | 'CREDIT_PAYMENT' | 'CREDIT_CORRECTION' | 'CREDIT_SCHEDULE' | 'CUSTOMER' | 'INVENTORY' | 'WAREHOUSE_TRANSFER'
+export type PreviewKind = 'PURCHASE_INVOICE' | 'INVOICE_REVERSAL' | 'CREDIT_SALE' | 'CREDIT_PAYMENT' | 'CREDIT_CORRECTION' | 'CREDIT_SCHEDULE' | 'CUSTOMER' | 'PRODUCT' | 'PRODUCT_EDIT' | 'INVENTORY' | 'WAREHOUSE_TRANSFER'
 
 /** Opens the approvals directly, for an admin signed in to the app. */
 export const approvalUrl = () => `${baseUrl()}/integrations-ia?tab=approvals`

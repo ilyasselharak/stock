@@ -5,6 +5,8 @@ import {
   averagePrice, getPurchaseLines, getSoldPrices, hiddenFields, loadProducts, productSummary, resolveProduct, stockView, unitProfit,
 } from '@/lib/mcp/catalog'
 import { ToolError } from '@/lib/mcp/errors'
+import { cancelPreview } from '@/lib/mcp/previews'
+import { PRODUCT_PREVIEWS, confirmNewProduct, confirmProductEdit, previewNewProduct, previewProductEdit } from '@/lib/mcp/product-editor'
 import { identifyProduct } from '@/lib/mcp/identify'
 import { searchProducts } from '@/lib/mcp/search'
 import { CURRENCY, paginate } from '@/lib/mcp/format'
@@ -12,6 +14,14 @@ import { getProductSales } from '@/lib/mcp/sales-data'
 import { lastDays, localDate } from '@/lib/mcp/time'
 
 const NO_LIST_PRICE = 'The app stores no list selling price: the price is entered at each sale. lastSoldPrice is the most recent real one.'
+
+const nameArg = z.string().trim().min(3).max(200)
+const codeArg = z.string().trim().min(2).max(60)
+const barcodeArg = z.string().trim().max(14).describe('Digits under the bars, exactly as read.')
+const priceArg = z.number().min(0).max(1_000_000)
+const previewIdArg = z.object({ previewId: z.string().max(100) })
+const confirmArg = previewIdArg.extend({ acknowledgeWarnings: z.boolean().default(false).describe('True only if the user accepted the warnings that have requiresAcknowledgement.') })
+const quantityArg = z.number().int().min(0).max(100_000)
 
 export const productTools = [
   defineTool({
@@ -36,7 +46,7 @@ export const productTools = [
     name: 'identify_product',
     title: 'Identifier un produit (photo, étiquette)',
     description:
-      'Find the product of a photo, label, model number or barcode. Read the label yourself and send what is printed, exactly; leave out what you cannot read, never complete or correct a code. IDENTIFIED: one certain product. NEEDS_CHOICE: show the candidates and ask the user, even if there is only one. NOT_FOUND: ask for a photo of the label or the name; never use the nearest product.',
+      'Find the product of a photo, label, model number or barcode. Read the label yourself and send what is printed, exactly; leave out what you cannot read, never complete or correct a code. IDENTIFIED: one certain product. NEEDS_CHOICE: show the candidates and ask the user, even if there is only one. NOT_FOUND: ask for a photo of the label or the name; never use the nearest product. If the user says it is new, use preview_product.',
     input: z.object({
       model: z.string().trim().max(80).optional().describe('Model number, e.g. RT38K5400S8.'),
       reference: z.string().trim().max(80).optional().describe('Another reference or SKU, if any.'),
@@ -222,6 +232,81 @@ export const productTools = [
         hiddenFields: hiddenFields(principal.scopes, { 'costs:read': ['purchasePrice'], 'prices:read': ['lastSoldPrice'], 'reports:read': ['unitsSold'], 'financial:read': ['grossProfitPerUnit', 'grossMarginPercent'], 'stock:read': ['totalStock'] }),
       }
     },
+  }),
+
+  defineTool({
+    name: 'preview_product',
+    title: 'Préparer un nouveau produit',
+    description:
+      'Step 1 of creating a product ("زيد منتج جديد", "créer un produit"). First use identify_product or search_products: it may already exist. Take the values from the user or the label, never invent a reference, price or quantity. A used reference, model or barcode is refused, similar products are listed for the user to check. Nothing is created yet.',
+    input: z.object({
+      name: nameArg.describe('Like the other products: brand, type, size. E.g. "Samsung Machine à laver 7kg".'),
+      sku: codeArg.optional().describe('Shop reference. If the user gives none, the model is used.'),
+      brand: z.string().trim().max(80).optional(),
+      model: codeArg.optional().describe('Model printed on the label.'),
+      barcode: barcodeArg.optional(),
+      purchasePrice: priceArg.optional().describe('What the shop pays for one, in MAD (not the selling price, which the app does not store). Ask; leave out if unknown.'),
+      magasins: quantityArg.optional().describe('Units in the stores now, only if the user said so.'),
+      entrepot: quantityArg.optional().describe('Units in the warehouse now, only if the user said so.'),
+    }),
+    scopes: ['products:write'],
+    effect: 'draft',
+    run: async (a, { principal }) => previewNewProduct(a, principal),
+  }),
+
+  defineTool({
+    name: 'confirm_product',
+    title: 'Créer le produit',
+    description: 'Step 2: creates the previewed product. Only after the user explicitly said yes. Safe to repeat.',
+    input: confirmArg,
+    scopes: ['products:write'],
+    effect: 'commit',
+    run: async ({ previewId, acknowledgeWarnings }, { principal }) => {
+      const { result, alreadyProcessed } = await confirmNewProduct(previewId, acknowledgeWarnings, principal)
+      return { ...(result as object), alreadyProcessed }
+    },
+  }),
+
+  defineTool({
+    name: 'preview_product_edit',
+    title: 'Préparer la modification d’un produit',
+    description:
+      'Step 1 of editing a product ("بدل السمية", "modifie le prix d’achat"): name, reference, brand, model, barcode or purchase price. Send only what the user asked to change. Quantities are changed with preview_inventory. Nothing is changed yet.',
+    input: z.object({
+      productId: z.string().describe('From search_products or identify_product, never guessed.'),
+      name: nameArg.optional(),
+      sku: codeArg.optional().describe('Shop reference, also used by ElectroDarna orders.'),
+      brand: z.string().trim().max(80).nullable().optional().describe('null removes it.'),
+      model: codeArg.nullable().optional().describe('null removes it.'),
+      barcode: barcodeArg.nullable().optional().describe('null removes it.'),
+      purchasePrice: priceArg.optional().describe('What the shop pays, in MAD. If the user just says "price", ask: the app stores no selling price.'),
+    }),
+    scopes: ['products:write'],
+    effect: 'draft',
+    run: async (a, { principal }) => previewProductEdit(a, principal),
+  }),
+
+  defineTool({
+    name: 'confirm_product_edit',
+    title: 'Modifier le produit',
+    description: 'Step 2: applies the previewed changes. Only after the user explicitly said yes. Safe to repeat.',
+    input: confirmArg,
+    scopes: ['products:write'],
+    effect: 'commit',
+    run: async ({ previewId, acknowledgeWarnings }, { principal }) => {
+      const { result, alreadyProcessed } = await confirmProductEdit(previewId, acknowledgeWarnings, principal)
+      return { ...(result as object), alreadyProcessed }
+    },
+  }),
+
+  defineTool({
+    name: 'cancel_product_preview',
+    title: 'Annuler la demande sur un produit',
+    description: 'Cancel a product creation or edit that was not confirmed. Nothing is changed.',
+    input: previewIdArg,
+    scopes: ['products:write'],
+    effect: 'draft',
+    run: async ({ previewId }, { principal }) => cancelPreview(previewId, PRODUCT_PREVIEWS, principal.user.id),
   }),
 ]
 

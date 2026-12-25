@@ -36,6 +36,7 @@ The server decides what is allowed. Nothing relies on the assistant following in
 - Corrections and reversals add entries; nothing is erased. Each one records who, when and why.
 - The external synchronization cannot overwrite goods recorded with an invoice, a count or a manual correction.
 - An inventory changes only the locations it names. An exact count is refused if the stock moved since the preview. The admin sees the user's own words beside each change.
+- Creating or editing a product needs its own permission, *Créer et modifier des produits*. Seeing or changing the purchase price of an existing product also needs *Voir les prix d'achat*. An edit is refused if the product was changed since the preview.
 - A product is identified only by a complete model, reference or barcode that belongs to one product. Anything else is a list to choose from.
 - Each stock movement records the previous and new quantity, date, user and source.
 - Stock never goes below zero. No tool deletes records or changes selling prices.

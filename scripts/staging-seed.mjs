@@ -28,7 +28,7 @@ if ((await db.user.count()) || (await db.product.count())) {
       id: admin.id,
       scopes: [
         'products:read', 'prices:read', 'stock:read', 'costs:read', 'purchases:read', 'suppliers:read', 'reports:read', 'financial:read', 'credits:read',
-        'stock:write', 'purchases:write', 'credits:write', 'customers:write',
+        'stock:write', 'purchases:write', 'credits:write', 'customers:write', 'products:write',
       ],
     },
   })

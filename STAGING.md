@@ -97,6 +97,14 @@ The data covers 150 days: 18 products, 3 suppliers, 5 invoices, 8 customers, 9 c
 
 **With your own photos:** the test products are invented, so real labels will not match them. First add 5 to 10 of your real products on the staging *Produits* page, with the same names and references as in your shop. Leave *Modèle* and *Code-barres* empty for some of them, to see how the assistant asks and then remembers. Try a sharp label, a blurred one, and a product that you did not add.
 
+### Products
+
+| Ask | Expected |
+|---|---|
+| Crée « Bosch Lave-vaisselle 12 couverts », modèle SMS25AW00, acheté 3200, 2 au magasin | One new product, waiting for approval |
+| Crée un produit avec la référence DK-105 | Refused: it exists |
+| بدل ثمن الشراء ديال IT-45 ل 650 | Old price → 650, waiting for approval |
+
 ### Invoices
 
 Send the sample invoices from [staging/invoices](staging/invoices):
