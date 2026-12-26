@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useI18n } from '@/lib/i18n'
 import { useToast } from '@/components/toast'
-import { Button, EmptyState, Input, LoadingScreen, Modal, Pagination } from '@/components/ui'
+import { Button, EmptyState, Input, LoadingScreen, Modal, Pagination, Segmented } from '@/components/ui'
 import { PageHeader } from '@/components/page-header'
 import { signOut } from 'next-auth/react'
 
@@ -68,7 +68,7 @@ function ProductSearch({
         onFocus={() => setOpen(true)}
         onBlur={() => setTimeout(() => setOpen(false), 150)}
         placeholder={t('searchByNameSku')}
-        className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700 placeholder:text-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 outline-none transition"
+        className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700 placeholder:text-slate-400 focus:border-brand-500 focus:ring-2 focus:ring-brand-100 outline-none transition"
       />
       {open && (
         <div className="absolute z-20 mt-1 max-h-56 w-full overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-lg">
@@ -85,7 +85,7 @@ function ProductSearch({
                   setQuery('')
                   setOpen(false)
                 }}
-                className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm transition hover:bg-slate-50"
+                className="flex w-full items-center justify-between gap-2 px-3 py-2 text-start text-sm transition hover:bg-slate-50"
               >
                 <span className="min-w-0 truncate text-slate-800">
                   {p.name}
@@ -377,18 +377,8 @@ export default function SalesManager({ isAdmin }: { isAdmin: boolean }) {
         }
       />
 
-      <div className="mb-4 flex flex-wrap gap-2">
-        {(['all', 'today', 'week', 'month'] as const).map((p) => (
-          <button
-            key={p}
-            onClick={() => { setPeriod(p); setPage(1) }}
-            className={`rounded-full px-4 py-1.5 text-sm font-medium transition ${
-              period === p ? 'bg-indigo-600 text-white' : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
-            }`}
-          >
-            {t(p === 'all' ? 'all' : p)}
-          </button>
-        ))}
+      <div className="mb-4">
+        <Segmented value={period} onChange={(p) => { setPeriod(p); setPage(1) }} options={(['all', 'today', 'week', 'month'] as const).map((p) => ({ value: p, label: t(p) }))} />
       </div>
 
       {loading ? (
@@ -402,27 +392,27 @@ export default function SalesManager({ isAdmin }: { isAdmin: boolean }) {
           <div className="overflow-x-auto">
             <table className="w-full min-w-[700px] text-sm">
               <thead>
-                <tr className="border-b border-slate-200 bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
+                <tr className="border-b border-slate-200 bg-slate-50 text-start text-xs font-medium text-slate-500">
                   <th className="px-4 py-3">{t('date')}</th>
                   <th className="px-4 py-3">{t('itemCount')}</th>
                   <th className="px-4 py-3">{t('total')}</th>
                   <th className="px-4 py-3">{t('profit')}</th>
                   <th className="px-4 py-3">{t('user')}</th>
-                  <th className="px-4 py-3 text-right">{t('actions')}</th>
+                  <th className="px-4 py-3 text-end">{t('actions')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {sales.map((s) => (
                   <tr key={s.id} className="hover:bg-slate-50 transition">
-                    <td className="px-4 py-3 text-slate-500">{formatDateTime(s.createdAt)}</td>
+                    <td className="whitespace-nowrap px-4 py-3 text-slate-500">{formatDateTime(s.createdAt)}</td>
                     <td className="px-4 py-3 text-slate-700">{s.items.length}</td>
                     <td className="px-4 py-3 font-semibold text-slate-900">{formatMoney(s.total)}</td>
                     <td className="px-4 py-3 text-emerald-600 font-medium">{formatMoney(s.profit)}</td>
                     <td className="px-4 py-3 text-slate-500">{s.user?.name ?? '—'}</td>
-                    <td className="px-4 py-3 text-right">
+                    <td className="px-4 py-3 text-end">
                       <button
                         onClick={() => setDetailSale(s)}
-                        className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-indigo-600 transition"
+                        className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-brand-600 transition"
                       >
                         <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.7}>
                           <path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
@@ -455,11 +445,11 @@ export default function SalesManager({ isAdmin }: { isAdmin: boolean }) {
             <div className="overflow-hidden rounded-xl border border-slate-200">
               <table className="w-full text-sm">
                 <thead>
-                  <tr className="border-b border-slate-200 bg-slate-50 text-xs uppercase text-slate-500">
-                    <th className="px-3 py-2 text-left">{t('productName')}</th>
-                    <th className="px-3 py-2 text-left">{t('quantity')}</th>
-                    <th className="px-3 py-2 text-left">{t('price')}</th>
-                    <th className="px-3 py-2 text-left">{t('total')}</th>
+                  <tr className="border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-500">
+                    <th className="px-3 py-2 text-start">{t('productName')}</th>
+                    <th className="px-3 py-2 text-start">{t('quantity')}</th>
+                    <th className="px-3 py-2 text-start">{t('price')}</th>
+                    <th className="px-3 py-2 text-start">{t('total')}</th>
                     <th className="px-3 py-2" />
                   </tr>
                 </thead>
@@ -470,7 +460,7 @@ export default function SalesManager({ isAdmin }: { isAdmin: boolean }) {
                       <td className="px-3 py-2 text-slate-600">{i.quantity}</td>
                       <td className="px-3 py-2 text-slate-600">{formatMoney(i.price)}</td>
                       <td className="px-3 py-2 font-medium text-slate-800">{formatMoney(i.total)}</td>
-                      <td className="px-3 py-2 text-right">
+                      <td className="px-3 py-2 text-end">
                         <button onClick={() => removeFromCart(i.productId)} className="rounded p-1 text-slate-400 hover:text-rose-600 transition">
                           <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                             <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
@@ -509,11 +499,11 @@ export default function SalesManager({ isAdmin }: { isAdmin: boolean }) {
             <div className="overflow-hidden rounded-xl border border-slate-200">
               <table className="w-full text-sm">
                 <thead>
-                  <tr className="border-b border-slate-200 bg-slate-50 text-xs uppercase text-slate-500">
-                    <th className="px-3 py-2 text-left">{t('productName')}</th>
-                    <th className="px-3 py-2 text-left">{t('quantity')}</th>
-                    <th className="px-3 py-2 text-left">{t('price')}</th>
-                    <th className="px-3 py-2 text-left">{t('total')}</th>
+                  <tr className="border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-500">
+                    <th className="px-3 py-2 text-start">{t('productName')}</th>
+                    <th className="px-3 py-2 text-start">{t('quantity')}</th>
+                    <th className="px-3 py-2 text-start">{t('price')}</th>
+                    <th className="px-3 py-2 text-start">{t('total')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -566,11 +556,11 @@ export default function SalesManager({ isAdmin }: { isAdmin: boolean }) {
             <div className="overflow-hidden rounded-xl border border-slate-200">
               <table className="w-full text-sm">
                 <thead>
-                  <tr className="border-b border-slate-200 bg-slate-50 text-xs uppercase text-slate-500">
-                    <th className="px-3 py-2 text-left">{t('productName')}</th>
-                    <th className="px-3 py-2 text-left">{t('quantity')}</th>
-                    <th className="px-3 py-2 text-left">{t('price')}</th>
-                    <th className="px-3 py-2 text-left">{t('total')}</th>
+                  <tr className="border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-500">
+                    <th className="px-3 py-2 text-start">{t('productName')}</th>
+                    <th className="px-3 py-2 text-start">{t('quantity')}</th>
+                    <th className="px-3 py-2 text-start">{t('price')}</th>
+                    <th className="px-3 py-2 text-start">{t('total')}</th>
                     <th className="px-3 py-2" />
                   </tr>
                 </thead>
@@ -596,7 +586,7 @@ export default function SalesManager({ isAdmin }: { isAdmin: boolean }) {
                         />
                       </td>
                       <td className="px-3 py-2 font-medium text-slate-800">{formatMoney(i.total)}</td>
-                      <td className="px-3 py-2 text-right">
+                      <td className="px-3 py-2 text-end">
                         <button onClick={() => removeEditingItem(i.productId)} className="rounded p-1 text-slate-400 hover:text-rose-600 transition">
                           <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                             <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />

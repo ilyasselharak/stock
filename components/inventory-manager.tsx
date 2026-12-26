@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useI18n } from '@/lib/i18n'
 import { useToast } from '@/components/toast'
-import { Button, EmptyState, Input, LoadingScreen, Modal, SearchInput } from '@/components/ui'
+import { Button, EmptyState, Input, LoadingScreen, Modal, SearchInput, Segmented } from '@/components/ui'
 import { PageHeader } from '@/components/page-header'
 import { signOut } from 'next-auth/react'
 import {
@@ -301,47 +301,26 @@ export default function InventoryManager({ isAdmin }: { isAdmin: boolean }) {
         }
       />
 
-      <div className="mb-4 inline-flex rounded-xl border border-slate-200 bg-white p-1">
-        {(['STORE', 'WAREHOUSE'] as const).map((l) => (
-          <button
-            key={l}
-            type="button"
-            onClick={() => switchLocation(l)}
-            className={`rounded-lg px-4 py-1.5 text-sm font-medium transition ${
-              location === l ? 'bg-indigo-600 text-white' : 'text-slate-600 hover:bg-slate-50'
-            }`}
-          >
-            {t(l === 'WAREHOUSE' ? 'warehouse' : 'stores')}
-            {drafts && Object.keys(drafts[l].counts).length > 0 && (
-              <span className={`ms-2 text-xs ${location === l ? 'text-indigo-100' : 'text-slate-400'}`}>
-                {Object.keys(drafts[l].counts).length}
-              </span>
-            )}
-          </button>
-        ))}
+      <div className="mb-4">
+        <Segmented
+          value={location}
+          onChange={switchLocation}
+          options={(['STORE', 'WAREHOUSE'] as const).map((l) => {
+            const counted = drafts ? Object.keys(drafts[l].counts).length : 0
+            return { value: l, label: `${t(l === 'WAREHOUSE' ? 'warehouse' : 'stores')}${counted ? ` (${counted})` : ''}` }
+          })}
+        />
       </div>
 
       <div className="mb-4 h-2 overflow-hidden rounded-full bg-slate-200">
-        <div className="h-full rounded-full bg-indigo-600 transition-all" style={{ width: `${progress}%` }} />
+        <div className="h-full rounded-full bg-lamp transition-all duration-500" style={{ width: `${progress}%` }} />
       </div>
 
       <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center">
         <div className="flex-1" onKeyDown={onSearchKeyDown}>
           <SearchInput value={search} onChange={setSearch} placeholder={t('scanHint')} />
         </div>
-        <div className="flex flex-wrap gap-2">
-          {(['all', 'notCounted', 'counted', 'differences'] as const).map((f) => (
-            <button
-              key={f}
-              onClick={() => setFilter(f)}
-              className={`rounded-full px-4 py-1.5 text-sm font-medium transition ${
-                filter === f ? 'bg-indigo-600 text-white' : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
-              }`}
-            >
-              {t(f)}
-            </button>
-          ))}
-        </div>
+        <Segmented value={filter} onChange={setFilter} options={(['all', 'notCounted', 'counted', 'differences'] as const).map((f) => ({ value: f, label: t(f) }))} />
       </div>
 
       {loading || !draft ? (
@@ -400,14 +379,14 @@ export default function InventoryManager({ isAdmin }: { isAdmin: boolean }) {
                       value={value}
                       onFocus={(e) => e.target.select()}
                       onChange={(e) => setCount(p.id, parseInt(e.target.value) || 0)}
-                      className={`h-10 w-16 border-x border-slate-200 text-center text-sm font-semibold outline-none focus:bg-indigo-50 ${
+                      className={`h-10 w-16 border-x border-slate-200 text-center text-sm font-semibold outline-none focus:bg-brand-50 ${
                         isCounted ? 'text-slate-900' : 'text-slate-400'
                       }`}
                     />
                     <button
                       type="button"
                       onClick={() => increment(p.id, 1)}
-                      className="h-10 w-10 text-lg font-semibold text-indigo-600 hover:bg-indigo-50 rounded-e-xl transition"
+                      className="h-10 w-10 text-lg font-semibold text-brand-600 hover:bg-brand-50 rounded-e-xl transition"
                       aria-label="+1"
                     >
                       +
@@ -461,7 +440,7 @@ export default function InventoryManager({ isAdmin }: { isAdmin: boolean }) {
                     onChange={(e) => updateExtra(x.id, parseInt(e.target.value) || 0)}
                     className="h-9 w-14 border-x border-slate-200 text-center text-sm font-semibold outline-none"
                   />
-                  <button type="button" onClick={() => updateExtra(x.id, x.quantity + 1)} className="h-9 w-9 font-semibold text-indigo-600 hover:bg-indigo-50 rounded-e-xl">+</button>
+                  <button type="button" onClick={() => updateExtra(x.id, x.quantity + 1)} className="h-9 w-9 font-semibold text-brand-600 hover:bg-brand-50 rounded-e-xl">+</button>
                 </div>
                 <button
                   type="button"
@@ -534,7 +513,7 @@ export default function InventoryManager({ isAdmin }: { isAdmin: boolean }) {
                   type="checkbox"
                   checked={zeroUncounted}
                   onChange={(e) => setZeroUncounted(e.target.checked)}
-                  className="h-4 w-4 rounded border-slate-300 text-indigo-600"
+                  className="h-4 w-4 rounded border-slate-300 text-brand-600"
                 />
                 {t('applyZeroNotCounted').replace('{n}', String(analysis.notCounted.length))}
               </label>
@@ -549,7 +528,7 @@ export default function InventoryManager({ isAdmin }: { isAdmin: boolean }) {
               type="checkbox"
               checked={fromWarehouse}
               onChange={(e) => setFromWarehouse(e.target.checked)}
-              className="mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600"
+              className="mt-0.5 h-4 w-4 rounded border-slate-300 text-brand-600"
             />
             <span>
               {t('applyFromWarehouse')}
@@ -581,7 +560,7 @@ const toneText = { good: 'text-emerald-600', warn: 'text-amber-600', bad: 'text-
 function Stat({ label, value, tone = 'neutral' }: { label: string; value: string; tone?: keyof typeof toneText }) {
   return (
     <div className="rounded-xl border border-slate-200 p-3">
-      <p className="text-xs uppercase tracking-wide text-slate-500">{label}</p>
+      <p className="text-xs font-medium text-slate-500">{label}</p>
       <p className={`mt-1 text-lg font-bold ${toneText[tone]}`}>{value}</p>
     </div>
   )
@@ -601,7 +580,7 @@ function SimpleTable({ head, rows, tones }: { head: string[]; rows: string[][]; 
     <div className="overflow-x-auto rounded-xl border border-slate-200">
       <table className="w-full text-sm">
         <thead>
-          <tr className="border-b border-slate-200 bg-slate-50 text-start text-xs uppercase tracking-wide text-slate-500">
+          <tr className="border-b border-slate-200 bg-slate-50 text-start text-xs font-medium text-slate-500">
             {head.map((h, i) => (
               <th key={i} className={`px-3 py-2 ${i === 0 ? 'text-start' : 'text-end'}`}>{h}</th>
             ))}

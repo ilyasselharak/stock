@@ -117,7 +117,7 @@ export default function AiIntegrationsManager() {
                 role="tab"
                 aria-selected={tab === k}
                 onClick={() => setTab(k)}
-                className={`shrink-0 border-b-2 px-4 py-2.5 text-sm font-medium transition ${tab === k ? 'border-indigo-600 text-indigo-700' : 'border-transparent text-slate-500 hover:text-slate-800'}`}
+                className={`shrink-0 border-b-2 px-4 py-2.5 text-sm font-medium transition ${tab === k ? 'border-brand-600 text-brand-700' : 'border-transparent text-slate-500 hover:text-slate-800'}`}
               >
                 {t(k)}
                 {k === 'aiApprovals' && data.previews.length > 0 && <span className={`${BADGE} ms-2 bg-amber-100 text-amber-700`}>{data.previews.length}</span>}
@@ -249,7 +249,7 @@ function OverviewTab({ data, send }: { data: Overview; send: Send }) {
             checked={settings.requireDashboardApproval}
             disabled={busy}
             onChange={(e) => update({ requireDashboardApproval: e.target.checked })}
-            className="mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600"
+            className="mt-0.5 h-4 w-4 rounded border-slate-300 text-brand-600"
           />
           <span>
             {t('aiRequireApproval')}
@@ -309,7 +309,7 @@ function PermissionsTab({ users, send }: { users: AiUser[]; send: Send }) {
                   disabled={locked}
                   checked={!locked && scopes.includes(s)}
                   onChange={(e) => setScopes((list) => (e.target.checked ? [...list, s] : list.filter((x) => x !== s)))}
-                  className="h-4 w-4 rounded border-slate-300 text-indigo-600"
+                  className="h-4 w-4 rounded border-slate-300 text-brand-600"
                 />
                 <span className="flex-1">{SCOPE_LABELS[s][lang]}{locked && ` (${t('adminOnly')})`}</span>
                 {WRITE_SCOPES.includes(s) && <span className={`${BADGE} bg-rose-100 text-rose-700`}>{t('aiWrites')}</span>}
@@ -468,7 +468,7 @@ function ApprovalsTab({ previews, settings, send }: { previews: Preview[]; setti
           )}
           <div className="mt-4 flex flex-wrap justify-end gap-3">
             {p.documentId && (
-              <a href={`/api/integrations/ai/documents?id=${p.documentId}`} target="_blank" rel="noreferrer" className="me-auto self-center text-sm font-medium text-indigo-600 hover:underline">{t('aiOpenDocument')}</a>
+              <a href={`/api/integrations/ai/documents?id=${p.documentId}`} target="_blank" rel="noreferrer" className="me-auto self-center text-sm font-medium text-brand-600 hover:underline">{t('aiOpenDocument')}</a>
             )}
             <Button variant="secondary" loading={busy === `${p.id}cancel`} disabled={!!busy} onClick={() => decide(p.id, 'cancel')}>{t('aiReject')}</Button>
             {settings.requireDashboardApproval && (
@@ -508,7 +508,7 @@ function JournalTab() {
             key={f}
             aria-pressed={filter === f}
             onClick={() => { setFilter(f); setPage(1) }}
-            className={`rounded-xl border px-3 py-1.5 text-sm font-medium transition ${filter === f ? 'border-indigo-600 bg-indigo-50 text-indigo-700' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'}`}
+            className={`rounded-xl border px-3 py-1.5 text-sm font-medium transition ${filter === f ? 'border-brand-600 bg-brand-50 text-brand-700' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'}`}
           >
             {t(`aiLog_${f}`)}
           </button>
@@ -524,7 +524,7 @@ function JournalTab() {
             <div className="overflow-x-auto">
               <table className="w-full min-w-[680px] text-sm">
                 <thead>
-                  <tr className="border-b border-slate-200 bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+                  <tr className="border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-500">
                     {['date', 'aiAction', 'user', 'aiApplication', 'status'].map((k) => <th key={k} className="px-4 py-3 text-start">{t(k)}</th>)}
                     <th className="px-4 py-3" />
                   </tr>
@@ -541,7 +541,7 @@ function JournalTab() {
                       <td className="px-4 py-3 text-slate-600">{l.clientName ?? '—'}</td>
                       <td className="px-4 py-3"><span className={`${BADGE} ${statusStyle[l.status]}`}>{t(`aiStatus_${l.status}`)}</span></td>
                       <td className="px-4 py-3 text-end">
-                        {l.details !== null && <button onClick={() => setDetail(l)} className="text-sm font-medium text-indigo-600 hover:underline">{t('aiDetails')}</button>}
+                        {l.details !== null && <button onClick={() => setDetail(l)} className="text-sm font-medium text-brand-600 hover:underline">{t('aiDetails')}</button>}
                       </td>
                     </tr>
                   ))}

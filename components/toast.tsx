@@ -25,21 +25,22 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   return (
     <ToastContext.Provider value={{ toast }}>
       {children}
-      <div className="fixed bottom-4 right-4 z-[100] flex flex-col gap-2 print:hidden">
+      <div className="fixed inset-x-4 bottom-28 z-[100] flex flex-col items-end gap-2 lg:bottom-6 print:hidden">
         {toasts.map((t) => (
           <div
             key={t.id}
-            className={`toast-enter flex items-center gap-3 rounded-xl px-4 py-3 shadow-lg ring-1 text-sm font-medium text-white ${
+            role={t.type === 'error' ? 'alert' : 'status'}
+            className={`toast-enter relative flex items-center gap-3 overflow-hidden rounded-2xl px-4 py-3.5 text-sm font-medium text-white shadow-lg shadow-brand-950/20 ${
               t.type === 'success'
-                ? 'bg-emerald-600 ring-emerald-500'
+                ? 'bg-brand-900'
                 : t.type === 'error'
-                  ? 'bg-rose-600 ring-rose-500'
-                  : 'bg-slate-700 ring-slate-600'
+                  ? 'bg-rose-700'
+                  : 'bg-slate-700'
             }`}
           >
             <svg className="h-5 w-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
               {t.type === 'success' ? (
-                <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                <path strokeLinecap="round" strokeLinejoin="round" pathLength={1} className="tick" d="M5 13l4 4L19 7" />
               ) : t.type === 'error' ? (
                 <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
               ) : (
@@ -47,6 +48,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
               )}
             </svg>
             {t.message}
+            <span aria-hidden="true" className="toast-time absolute inset-x-0 bottom-0 h-0.5 bg-lamp" />
           </div>
         ))}
       </div>

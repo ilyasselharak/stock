@@ -90,7 +90,7 @@ export function InvoicesTab() {
                   {x.reversalReason && <p className="mt-0.5 text-xs text-slate-500" dir="auto">{x.reversalReason}</p>}
                 </div>
                 <p className={`text-sm font-semibold ${x.status === 'REVERSED' ? 'text-slate-400 line-through' : 'text-slate-900'}`}>{formatMoney(x.totalTTC)}</p>
-                {x.documentId && <a href={`/api/integrations/ai/documents?id=${x.documentId}`} target="_blank" rel="noreferrer" className="text-sm font-medium text-indigo-600 hover:underline">{t('aiOpenDocument')}</a>}
+                {x.documentId && <a href={`/api/integrations/ai/documents?id=${x.documentId}`} target="_blank" rel="noreferrer" className="text-sm font-medium text-brand-600 hover:underline">{t('aiOpenDocument')}</a>}
                 {x.status === 'CONFIRMED' && <Button variant="secondary" onClick={() => open(x)}>{t('aiReverseInvoice')}</Button>}
               </div>
             ))}

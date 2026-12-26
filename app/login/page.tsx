@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { signIn } from 'next-auth/react'
 import { useRouter } from 'next/navigation'
+import { Logo } from '@/components/logo'
 import { Spinner } from '@/components/ui'
 
 // Where to go after the login. Only pages of this site: anything else goes to the dashboard.
@@ -19,8 +20,8 @@ const ERRORS: Record<string, string> = {
   PASSWORD_PUBLISHED: 'Ce mot de passe n’est plus accepté car il a été rendu public. Utilisez « Mot de passe oublié » pour le changer.',
 }
 
-const INPUT = 'w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700 placeholder:text-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 outline-none transition'
-const BUTTON = 'flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-3 text-sm font-semibold text-white shadow-sm hover:bg-indigo-700 disabled:opacity-60 transition'
+const INPUT = 'w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700 placeholder:text-slate-400 focus:border-brand-500 focus:ring-2 focus:ring-brand-100 outline-none transition'
+const BUTTON = 'flex w-full items-center justify-center gap-2 rounded-xl bg-brand-600 px-4 py-3 text-sm font-semibold text-white shadow-sm hover:bg-brand-700 disabled:opacity-60 transition'
 
 function ResetForm({ initialEmail, onDone, onBack }: { initialEmail: string; onDone: (email: string) => void; onBack: () => void }) {
   const [email, setEmail] = useState(initialEmail)
@@ -49,13 +50,13 @@ function ResetForm({ initialEmail, onDone, onBack }: { initialEmail: string; onD
   }
 
   return (
-    <form onSubmit={handleSubmit} className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+    <form onSubmit={handleSubmit} className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8">
       <h2 className="mb-4 text-base font-semibold text-slate-900">Mot de passe oublié</h2>
       {error && <div role="alert" className="mb-4 rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</div>}
       <div className="space-y-4">
         {asked ? (
           <>
-            <p className="rounded-xl bg-indigo-50 px-4 py-3 text-sm text-indigo-900">
+            <p className="rounded-xl bg-brand-50 px-4 py-3 text-sm text-brand-900">
               Si ce compte existe, son code est dans la base de données : collection <strong>PasswordReset</strong>, champ <strong>code</strong>. Il n’est pas envoyé par email et reste valable 30 minutes.
             </p>
             <label className="block text-sm font-medium text-slate-700">
@@ -81,9 +82,30 @@ function ResetForm({ initialEmail, onDone, onBack }: { initialEmail: string; onD
           {loading && <Spinner className="h-4 w-4" />}
           {asked ? 'Changer le mot de passe' : 'Créer un code'}
         </button>
-        <button type="button" onClick={onBack} className="w-full text-center text-sm font-medium text-indigo-600 hover:underline">Retour à la connexion</button>
+        <button type="button" onClick={onBack} className="w-full text-center text-sm font-medium text-brand-600 hover:underline">Retour à la connexion</button>
       </div>
     </form>
+  )
+}
+
+/** Boxes on the warehouse shelves; one goes to the shop, again and again. */
+function StockScene() {
+  const shelf = (x: number, full: number[]) => (
+    <g>
+      {[0, 1, 2].map((r) => <path key={r} d={`M${x} ${132 + r * 64}h150`} stroke="var(--color-brand-500)" strokeWidth="4" strokeLinecap="round" />)}
+      {[0, 1, 2, 3, 4, 5, 6, 7, 8].map((i) => full.includes(i) && (
+        <rect key={i} x={x + 6 + (i % 3) * 48} y={88 + Math.floor(i / 3) * 64} width="42" height="42" rx="8" fill={i % 2 ? 'var(--color-brand-600)' : 'var(--color-brand-500)'} />
+      ))}
+    </g>
+  )
+  return (
+    <svg viewBox="0 0 520 300" className="w-full max-w-2xl self-center" role="img" aria-label="Un carton passe de l’entrepôt au magasin">
+      {shelf(20, [0, 1, 3, 4, 5, 6, 7, 8])}
+      {shelf(350, [3, 6, 7, 8])}
+      <rect className="travel" style={{ '--far': '282px', '--down': '64px' } as React.CSSProperties} x="122" y="88" width="42" height="42" rx="8" fill="var(--color-lamp)" />
+      <text x="20" y="292" fill="var(--color-brand-200)" fontSize="15">Entrepôt</text>
+      <text x="350" y="292" fill="var(--color-brand-200)" fontSize="15">Magasins</text>
+    </svg>
   )
 }
 
@@ -116,16 +138,18 @@ export default function LoginPage() {
   }
 
   return (
-    <div dir="ltr" className="flex min-h-screen items-center justify-center bg-slate-50 p-4">
-      <div className="w-full max-w-md">
-        <div className="mb-8 text-center">
-          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-indigo-600 text-white shadow-lg shadow-indigo-200">
-            <svg className="h-7 w-7" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
-            </svg>
-          </div>
-          <h1 className="mt-4 text-2xl font-bold text-slate-900">Gestion de Stock</h1>
-          <p className="mt-1 text-sm text-slate-500">Stock &amp; credit management system</p>
+    <div dir="ltr" className="grid min-h-screen flex-1 lg:grid-cols-[1.1fr_1fr]">
+      <div className="hidden flex-col justify-between bg-brand-900 p-12 text-white lg:flex">
+        <div className="flex items-center gap-3"><Logo className="h-9 w-9" /><span className="font-semibold">Gestion de Stock</span></div>
+        <StockScene />
+        <p className="max-w-md text-2xl font-medium leading-snug">Vos magasins, votre entrepôt et vos crédits au même endroit.</p>
+      </div>
+      <div className="flex items-center justify-center p-4 py-10">
+      <div className="page-enter w-full max-w-md">
+        <div className="mb-8">
+          <Logo className="h-12 w-12 text-brand-700 lg:hidden" />
+          <h1 className="mt-4 text-3xl font-semibold tracking-tight text-slate-900">Connexion</h1>
+          <p className="mt-1 text-sm text-slate-500">Gestion de stock et crédit client</p>
         </div>
 
         {resetting ? (
@@ -141,10 +165,10 @@ export default function LoginPage() {
             }}
           />
         ) : (
-        <form onSubmit={handleSubmit} className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+        <form onSubmit={handleSubmit} className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8">
           {notice && <div role="status" className="mb-4 rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{notice}</div>}
           {error && (
-            <div className="mb-4 rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-700">
+            <div role="alert" className="shake mb-4 rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-700">
               {error}
             </div>
           )}
@@ -157,7 +181,7 @@ export default function LoginPage() {
                 onChange={(e) => setEmail(e.target.value)}
                 required
                 autoFocus
-                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700 placeholder:text-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 outline-none transition"
+                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700 placeholder:text-slate-400 focus:border-brand-500 focus:ring-2 focus:ring-brand-100 outline-none transition"
                 placeholder="admin@example.com"
               />
             </div>
@@ -168,26 +192,24 @@ export default function LoginPage() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required
-                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700 placeholder:text-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 outline-none transition"
+                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700 placeholder:text-slate-400 focus:border-brand-500 focus:ring-2 focus:ring-brand-100 outline-none transition"
                 placeholder="••••••••"
               />
             </div>
             <button
               type="submit"
               disabled={loading}
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-3 text-sm font-semibold text-white shadow-sm hover:bg-indigo-700 disabled:opacity-60 transition"
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand-600 px-4 py-3 text-sm font-semibold text-white shadow-sm hover:bg-brand-700 disabled:opacity-60 transition"
             >
               {loading && <Spinner className="h-4 w-4" />}
               Se connecter
             </button>
-            <button type="button" onClick={() => setResetting(true)} className="w-full text-center text-sm font-medium text-indigo-600 hover:underline">Mot de passe oublié ?</button>
+            <button type="button" onClick={() => setResetting(true)} className="w-full text-center text-sm font-medium text-brand-600 hover:underline">Mot de passe oublié ?</button>
           </div>
         </form>
         )}
 
-        <p className="mt-6 text-center text-xs text-slate-400">
-          Stock Management System &copy; {new Date().getFullYear()}
-        </p>
+      </div>
       </div>
     </div>
   )

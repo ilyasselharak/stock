@@ -133,7 +133,7 @@ export default function StockManager({ isAdmin }: { isAdmin: boolean }) {
           <div className="overflow-x-auto">
             <table className="w-full min-w-[750px] text-sm">
               <thead>
-                <tr className="border-b border-slate-200 bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
+                <tr className="border-b border-slate-200 bg-slate-50 text-start text-xs font-medium text-slate-500">
                   <th className="px-4 py-3">{t('productName')}</th>
                   <th className="px-4 py-3">{t('sku')}</th>
                   <th className="px-4 py-3">{t('type')}</th>
@@ -148,7 +148,7 @@ export default function StockManager({ isAdmin }: { isAdmin: boolean }) {
                 {movements.map((m) => (
                   <tr key={m.id} className="hover:bg-slate-50 transition">
                     <td className="px-4 py-3 font-medium text-slate-900">{m.product?.name ?? '—'}</td>
-                    <td className="px-4 py-3 text-slate-500">{m.product?.sku ?? '—'}</td>
+                    <td className="whitespace-nowrap px-4 py-3 text-slate-500">{m.product?.sku ?? '—'}</td>
                     <td className="px-4 py-3">
                       <span
                         className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${
@@ -158,7 +158,7 @@ export default function StockManager({ isAdmin }: { isAdmin: boolean }) {
                               ? 'bg-rose-100 text-rose-700'
                               : m.type === 'TRANSFER'
                                 ? 'bg-sky-100 text-sky-700'
-                                : 'bg-indigo-100 text-indigo-700'
+                                : 'bg-brand-100 text-brand-700'
                         }`}
                       >
                         {t(m.type.toLowerCase())}
@@ -175,7 +175,7 @@ export default function StockManager({ isAdmin }: { isAdmin: boolean }) {
                     </td>
                     <td className="px-4 py-3 text-slate-500">{m.reason || '—'}</td>
                     <td className="px-4 py-3 text-slate-500">{m.user?.name ?? '—'}{m.source && <p className="whitespace-nowrap text-xs text-slate-400">{t('via')} {m.source}</p>}</td>
-                    <td className="px-4 py-3 text-slate-500">{formatDateTime(m.date)}</td>
+                    <td className="whitespace-nowrap px-4 py-3 text-slate-500">{formatDateTime(m.date)}</td>
                   </tr>
                 ))}
               </tbody>

@@ -9,6 +9,8 @@ import {
   EmptyState,
   Input,
   LoadingScreen,
+  Segmented,
+  StockLevel,
   Modal,
   Pagination,
   SearchInput,
@@ -256,36 +258,12 @@ export default function ProductsManager({ isAdmin }: { isAdmin: boolean }) {
 
       {isAdmin && <StockSyncConflicts version={syncVersion} onChange={() => fetchProducts(search, page, stockFilter, location)} />}
 
-      <div className="mb-4 inline-flex rounded-xl border border-slate-200 bg-white p-1">
-        {(['STORE', 'WAREHOUSE'] as const).map((l) => (
-          <button
-            key={l}
-            type="button"
-            onClick={() => switchLocation(l)}
-            className={`rounded-lg px-4 py-1.5 text-sm font-medium transition ${
-              location === l ? 'bg-indigo-600 text-white' : 'text-slate-600 hover:bg-slate-50'
-            }`}
-          >
-            {t(l === 'WAREHOUSE' ? 'warehouse' : 'stores')}
-          </button>
-        ))}
-      </div>
-
-      <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center">
-        <SearchInput value={search} onChange={setSearch} placeholder={t('searchByNameSku')} />
-        <div className="flex flex-wrap gap-2">
-          {(['all', 'in', 'out'] as const).map((s) => (
-            <button
-              key={s}
-              onClick={() => setStockFilter(s)}
-              className={`rounded-full px-4 py-1.5 text-sm font-medium transition ${
-                stockFilter === s ? 'bg-indigo-600 text-white' : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
-              }`}
-            >
-              {t(s === 'all' ? 'all' : s === 'in' ? 'inStock' : 'outOfStock')}
-            </button>
-          ))}
+      <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center">
+        <div className="flex flex-wrap gap-3">
+          <Segmented value={location} onChange={switchLocation} options={(['STORE', 'WAREHOUSE'] as const).map((l) => ({ value: l, label: t(l === 'WAREHOUSE' ? 'warehouse' : 'stores') }))} />
+          <Segmented value={stockFilter} onChange={setStockFilter} options={(['all', 'in', 'out'] as const).map((f) => ({ value: f, label: t(f === 'all' ? 'all' : f === 'in' ? 'inStock' : 'outOfStock') }))} />
         </div>
+        <SearchInput value={search} onChange={setSearch} placeholder={t('searchByNameSku')} />
       </div>
 
       {loading ? (
@@ -299,14 +277,14 @@ export default function ProductsManager({ isAdmin }: { isAdmin: boolean }) {
           <div className="overflow-x-auto">
             <table className="w-full min-w-[700px] text-sm">
               <thead>
-                <tr className="border-b border-slate-200 bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
+                <tr className="border-b border-slate-200 bg-slate-50 text-start text-xs font-medium text-slate-500">
                   <th className="px-4 py-3">{t('productImage')}</th>
                   <th className="px-4 py-3">{t('name')}</th>
                   <th className="px-4 py-3">{t('brand')}</th>
                   <th className="px-4 py-3">{t('sku')}</th>
                   <th className="px-4 py-3">{t('basePrice')}</th>
                   <th className="px-4 py-3">{t(location === 'WAREHOUSE' ? 'warehouseStock' : 'storeStock')}</th>
-                  <th className="px-4 py-3 text-right">{t('actions')}</th>
+                  <th className="px-4 py-3 text-end">{t('actions')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -326,24 +304,17 @@ export default function ProductsManager({ isAdmin }: { isAdmin: boolean }) {
                     </td>
                     <td className="px-4 py-3 font-medium text-slate-900">{p.name}</td>
                     <td className="px-4 py-3 text-slate-500">{p.brand || '—'}</td>
-                    <td className="px-4 py-3 text-slate-500">{p.sku}</td>
+                    <td className="whitespace-nowrap px-4 py-3 text-slate-500">{p.sku}</td>
                     <td className="px-4 py-3 text-slate-700">{formatMoney(p.basePrice)}</td>
                     <td className="px-4 py-3">
-                      {(() => {
-                        const qty = location === 'WAREHOUSE' ? (p.warehouseQuantity ?? 0) : p.quantity
-                        return (
-                          <span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-semibold ${qty <= 0 ? 'bg-rose-50 text-rose-600' : qty <= 5 ? 'bg-amber-50 text-amber-600' : 'bg-emerald-50 text-emerald-600'}`}>
-                            {qty}
-                          </span>
-                        )
-                      })()}
+                      <StockLevel quantity={location === 'WAREHOUSE' ? (p.warehouseQuantity ?? 0) : p.quantity} />
                     </td>
                     <td className="px-4 py-3">
                       <div className="flex justify-end gap-1">
                         <button
                           onClick={() => openEdit(p)}
                           disabled={!isAdmin}
-                          className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-indigo-600 disabled:opacity-40 transition"
+                          className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-brand-600 disabled:opacity-40 transition"
                           title={t('edit')}
                         >
                           <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.7}>
@@ -398,7 +369,7 @@ export default function ProductsManager({ isAdmin }: { isAdmin: boolean }) {
               type="file"
               accept="image/*"
               onChange={onImageChange}
-              className="block w-full text-sm text-slate-500 file:mr-3 file:cursor-pointer file:rounded-lg file:border-0 file:bg-slate-100 file:px-3 file:py-2 file:text-sm file:font-medium file:text-slate-700 hover:file:bg-slate-200"
+              className="block w-full text-sm text-slate-500 file:me-3 file:cursor-pointer file:rounded-lg file:border-0 file:bg-slate-100 file:px-3 file:py-2 file:text-sm file:font-medium file:text-slate-700 hover:file:bg-slate-200"
             />
             {form.imageError && <p className="mt-1 text-xs text-rose-500">{form.imageError}</p>}
           </div>

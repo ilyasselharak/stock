@@ -74,7 +74,7 @@ export default async function AuthorizePage({ searchParams }: { searchParams: Pr
           <div className="mt-2 divide-y divide-slate-100 rounded-xl border border-slate-200">
             {access.offered.map((s) => (
               <label key={s} className="flex cursor-pointer items-center gap-3 px-4 py-3 text-sm text-slate-700 hover:bg-slate-50">
-                <input type="checkbox" name="scopes" value={s} defaultChecked={access.preselected.includes(s)} className="h-4 w-4 rounded border-slate-300 text-indigo-600" />
+                <input type="checkbox" name="scopes" value={s} defaultChecked={access.preselected.includes(s)} className="h-4 w-4 rounded border-slate-300 text-brand-600" />
                 <span className="flex-1">{SCOPE_LABELS[s].fr}</span>
                 {WRITE_SCOPES.includes(s) && <span className="rounded-full bg-rose-100 px-2.5 py-0.5 text-xs font-medium text-rose-700">Modifie</span>}
                 {SENSITIVE_SCOPES.includes(s) && <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-medium text-amber-700">Sensible</span>}
@@ -86,7 +86,7 @@ export default async function AuthorizePage({ searchParams }: { searchParams: Pr
           <button type="submit" name="decision" value="deny" className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50">
             Refuser
           </button>
-          <button type="submit" name="decision" value="allow" className="rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-medium text-white shadow-sm transition hover:bg-indigo-700">
+          <button type="submit" name="decision" value="allow" className="rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-medium text-white shadow-sm transition hover:bg-brand-700">
             Autoriser
           </button>
         </div>

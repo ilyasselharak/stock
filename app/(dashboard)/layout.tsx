@@ -16,17 +16,17 @@ export default async function DashboardLayout({
   const user = session.user as SessionUser
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="min-h-screen">
       {/* Desktop sidebar */}
-      <aside className="no-print fixed inset-y-0 left-0 z-40 hidden w-64 border-r border-slate-200 bg-white lg:block">
-        <Sidebar role={user.role} />
+      <aside className="no-print fixed inset-y-3 start-3 z-40 hidden w-64 overflow-hidden rounded-3xl bg-brand-900 lg:block">
+        <Sidebar role={user.role} name={user.name} />
       </aside>
 
       {/* Mobile topbar */}
       <MobileNav role={user.role} name={user.name} />
 
-      <main className="lg:pl-64">
-        <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8 pb-24 lg:pb-10">
+      <main className="lg:ps-[17.5rem]">
+        <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8 pb-28 lg:pb-10">
           {children}
         </div>
       </main>

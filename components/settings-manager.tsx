@@ -16,13 +16,13 @@ export default function SettingsManager() {
           <div className="mt-4 grid grid-cols-2 gap-3">
             <button
               onClick={() => setLang('fr')}
-              className={`rounded-xl border-2 px-4 py-3 text-sm font-medium transition ${lang === 'fr' ? 'border-indigo-600 bg-indigo-50 text-indigo-700' : 'border-slate-200 text-slate-600 hover:border-slate-300'}`}
+              className={`rounded-xl border-2 px-4 py-3 text-sm font-medium transition ${lang === 'fr' ? 'border-brand-600 bg-brand-50 text-brand-700' : 'border-slate-200 text-slate-600 hover:border-slate-300'}`}
             >
               Français
             </button>
             <button
               onClick={() => setLang('ar')}
-              className={`rounded-xl border-2 px-4 py-3 text-sm font-medium transition ${lang === 'ar' ? 'border-indigo-600 bg-indigo-50 text-indigo-700' : 'border-slate-200 text-slate-600 hover:border-slate-300'}`}
+              className={`rounded-xl border-2 px-4 py-3 text-sm font-medium transition ${lang === 'ar' ? 'border-brand-600 bg-brand-50 text-brand-700' : 'border-slate-200 text-slate-600 hover:border-slate-300'}`}
             >
               العربية
             </button>

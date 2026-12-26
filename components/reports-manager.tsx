@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { useI18n } from '@/lib/i18n'
-import { EmptyState, LoadingScreen } from '@/components/ui'
+import { CountUp, EmptyState, LoadingScreen, Segmented } from '@/components/ui'
 import { PageHeader } from '@/components/page-header'
 import { signOut } from 'next-auth/react'
 
@@ -53,20 +53,12 @@ export default function ReportsManager() {
       <PageHeader title={t('reportsTitle')} />
 
       <div className="flex flex-wrap gap-2">
-        {(['all', 'today', 'week', 'month'] as const).map((p) => (
-          <button
-            key={p}
-            onClick={() => setPeriod(p)}
-            className={`rounded-full px-4 py-1.5 text-sm font-medium transition ${period === p ? 'bg-indigo-600 text-white' : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'}`}
-          >
-            {t(p === 'all' ? 'all' : p)}
-          </button>
-        ))}
+        <Segmented value={period} onChange={setPeriod} options={(['all', 'today', 'week', 'month'] as const).map((p) => ({ value: p, label: t(p) }))} />
         <button
           onClick={() => {
             window.open(`/api/reports/export?period=${period}`, '_blank')
           }}
-          className="ml-auto inline-flex items-center gap-2 rounded-full bg-white px-4 py-1.5 text-sm font-medium text-slate-700 border border-slate-200 hover:bg-slate-50 transition"
+          className="ms-auto inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2 text-sm font-medium text-slate-700 border border-slate-200 hover:bg-slate-50 transition"
         >
           <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.7}>
             <path strokeLinecap="round" strokeLinejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" />
@@ -77,7 +69,7 @@ export default function ReportsManager() {
           onClick={() => {
             window.open('/api/reports/daily', '_blank')
           }}
-          className="inline-flex items-center gap-2 rounded-full bg-white px-4 py-1.5 text-sm font-medium text-slate-700 border border-slate-200 hover:bg-slate-50 transition"
+          className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2 text-sm font-medium text-slate-700 border border-slate-200 hover:bg-slate-50 transition"
         >
           <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.7}>
             <path strokeLinecap="round" strokeLinejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
@@ -87,12 +79,12 @@ export default function ReportsManager() {
       </div>
 
       <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
-        <Summary label={t('totalRevenue')} value={formatMoney(s.totalRevenue)} />
-        <Summary label={t('totalProfit')} value={formatMoney(s.totalProfit)} />
-        <Summary label={t('totalSales')} value={formatNumber(s.totalSales)} />
-        <Summary label={t('totalPayments')} value={formatMoney(s.totalPayments)} />
-        <Summary label={t('totalCreditOutstanding')} value={formatMoney(s.creditOutstanding)} />
-        <Summary label={t('stockValue')} value={formatMoney(s.stockValue)} />
+        <Summary label={t('totalRevenue')} value={s.totalRevenue} format={formatMoney} />
+        <Summary label={t('totalProfit')} value={s.totalProfit} format={formatMoney} />
+        <Summary label={t('totalSales')} value={s.totalSales} format={formatNumber} />
+        <Summary label={t('totalPayments')} value={s.totalPayments} format={formatMoney} />
+        <Summary label={t('totalCreditOutstanding')} value={s.creditOutstanding} format={formatMoney} />
+        <Summary label={t('stockValue')} value={s.stockValue} format={formatMoney} />
       </div>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
@@ -106,11 +98,11 @@ export default function ReportsManager() {
             <div className="overflow-x-auto">
               <table className="w-full min-w-[480px] text-sm">
                 <thead>
-                  <tr className="border-b border-slate-100 bg-slate-50 text-xs uppercase text-slate-500">
-                    <th className="px-4 py-2 text-left">{t('productName')}</th>
-                    <th className="px-4 py-2 text-left">{t('quantitySold')}</th>
-                    <th className="px-4 py-2 text-left">{t('totalRevenue')}</th>
-                    <th className="px-4 py-2 text-left">{t('profit')}</th>
+                  <tr className="border-b border-slate-100 bg-slate-50 text-xs font-medium text-slate-500">
+                    <th className="px-4 py-2 text-start">{t('productName')}</th>
+                    <th className="px-4 py-2 text-start">{t('quantitySold')}</th>
+                    <th className="px-4 py-2 text-start">{t('totalRevenue')}</th>
+                    <th className="px-4 py-2 text-start">{t('profit')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -162,17 +154,17 @@ export default function ReportsManager() {
           <div className="overflow-x-auto">
             <table className="w-full min-w-[500px] text-sm">
               <thead>
-                <tr className="border-b border-slate-100 bg-slate-50 text-xs uppercase text-slate-500">
-                  <th className="px-4 py-2 text-left">{t('date')}</th>
-                  <th className="px-4 py-2 text-left">{t('total')}</th>
-                  <th className="px-4 py-2 text-left">{t('profit')}</th>
-                  <th className="px-4 py-2 text-left">{t('user')}</th>
+                <tr className="border-b border-slate-100 bg-slate-50 text-xs font-medium text-slate-500">
+                  <th className="px-4 py-2 text-start">{t('date')}</th>
+                  <th className="px-4 py-2 text-start">{t('total')}</th>
+                  <th className="px-4 py-2 text-start">{t('profit')}</th>
+                  <th className="px-4 py-2 text-start">{t('user')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {data.recentSales.map((sale) => (
                   <tr key={sale.id}>
-                    <td className="px-4 py-2.5 text-slate-500">{formatDateTime(sale.createdAt)}</td>
+                    <td className="whitespace-nowrap px-4 py-2.5 text-slate-500">{formatDateTime(sale.createdAt)}</td>
                     <td className="px-4 py-2.5 font-medium text-slate-800">{formatMoney(sale.total)}</td>
                     <td className="px-4 py-2.5 text-emerald-600">{formatMoney(sale.profit)}</td>
                     <td className="px-4 py-2.5 text-slate-500">{sale.user?.name ?? '—'}</td>
@@ -187,11 +179,11 @@ export default function ReportsManager() {
   )
 }
 
-function Summary({ label, value }: { label: string; value: string }) {
+function Summary({ label, value, format }: { label: string; value: number; format: (n: number) => string }) {
   return (
     <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
       <p className="text-xs font-medium text-slate-500">{label}</p>
-      <p className="mt-1 text-lg sm:text-xl font-bold text-slate-900" dir="ltr">{value}</p>
+      <p className="mt-1 text-lg font-semibold tracking-tight text-slate-900 sm:text-2xl"><bdi><CountUp value={value} format={format} /></bdi></p>
     </div>
   )
 }

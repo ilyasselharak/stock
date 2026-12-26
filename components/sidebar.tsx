@@ -4,9 +4,10 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useI18n } from '@/lib/i18n'
 import { signOut } from 'next-auth/react'
-import { useState } from 'react'
+import { Logo } from '@/components/logo'
+import { useSlidingMarker } from '@/components/ui'
 
-const navItems = [
+export const navItems = [
   { key: 'dashboard', href: '/dashboard', icon: 'M3 12l9-9 9 9M5 10v10a1 1 0 001 1h3a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1h3a1 1 0 001-1V10' },
   { key: 'products', href: '/products', icon: 'M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4' },
   { key: 'stock', href: '/stock', icon: 'M8 7h8m-8 5h8m-8 5h5M5 3h14a2 2 0 012 2v14a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2z' },
@@ -22,14 +23,17 @@ const navItems = [
 
 export function Sidebar({
   role,
+  name,
   onNavigate,
 }: {
   role: string
+  name: string
   onNavigate?: () => void
 }) {
   const { t, lang, setLang } = useI18n()
   const pathname = usePathname()
   const isAdmin = role === 'ADMIN'
+  const { box, marker } = useSlidingMarker(pathname + lang)
 
   const items = navItems.filter(
     (item) => (item.key !== 'users' && item.key !== 'aiIntegrations') || isAdmin
@@ -37,60 +41,57 @@ export function Sidebar({
 
   return (
     <div className="flex h-full flex-col">
-      <div className="flex items-center gap-3 px-5 py-5">
-        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-600 text-white">
-          <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-            <path strokeLinecap="round" strokeLinejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
-          </svg>
-        </div>
-        <div>
-          <p className="text-sm font-semibold text-slate-900">{t('appName')}</p>
-          <p className="text-xs text-slate-400">{t('tagline')}</p>
+      <div className="flex items-center gap-3 px-5 py-6 text-white">
+        <Logo className="h-9 w-9 shrink-0" />
+        <div className="min-w-0">
+          <p className="text-sm font-semibold">{t('appName')}</p>
+          <p className="truncate text-xs text-brand-200">{t('tagline')}</p>
         </div>
       </div>
 
-      <nav className="flex-1 space-y-0.5 overflow-y-auto px-3 pb-4">
-        {items.map((item) => {
-          const active = pathname.startsWith(item.href)
-          return (
-            <Link
-              key={item.key}
-              href={item.href}
-              onClick={onNavigate}
-              className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition ${
-                active
-                  ? 'bg-indigo-50 text-indigo-700'
-                  : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
-              }`}
-            >
-              <svg className={`h-5 w-5 ${active ? 'text-indigo-600' : 'text-slate-400'}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
-                <path strokeLinecap="round" strokeLinejoin="round" d={item.icon} />
-              </svg>
-              {t(item.key)}
-            </Link>
-          )
-        })}
+      <nav className="flex-1 overflow-y-auto px-3 pb-4">
+        <div ref={box} className="relative space-y-1">
+          {/* The lamp slides to the page that is open. */}
+          <span ref={marker} aria-hidden="true" className="slide absolute rounded-xl bg-white/10">
+            <span className="lamp absolute inset-y-2.5 start-0 w-1 rounded-full bg-lamp" />
+          </span>
+          {items.map((item) => {
+            const active = pathname.startsWith(item.href)
+            return (
+              <Link
+                key={item.key}
+                href={item.href}
+                onClick={onNavigate}
+                data-active={active}
+                aria-current={active ? 'page' : undefined}
+                className={`group relative flex items-center gap-3 rounded-xl px-4 py-2.5 text-sm font-medium transition-colors ${active ? 'text-white' : 'text-brand-200 hover:text-white'}`}
+              >
+                <svg className="h-5 w-5 shrink-0 transition-transform duration-300 group-hover:scale-110" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8} aria-hidden="true">
+                  <path strokeLinecap="round" strokeLinejoin="round" d={item.icon} />
+                </svg>
+                {t(item.key)}
+              </Link>
+            )
+          })}
+        </div>
       </nav>
 
-      <div className="border-t border-slate-200 p-3 space-y-1">
-        <button
-          onClick={() => setLang(lang === 'fr' ? 'ar' : 'fr')}
-          className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-600 hover:bg-slate-50 transition"
-        >
-          <svg className="h-5 w-5 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
-            <path strokeLinecap="round" strokeLinejoin="round" d="M3 5h12M9 3v2m1.048 9.5A18.022 18.022 0 016.412 9m6.088 9h7M11 21l5-10 5 10M12.751 5C11.783 10.77 8.07 15.61 3 18.129" />
-          </svg>
-          {lang === 'fr' ? 'العربية' : 'Français'}
-        </button>
-        <button
-          onClick={() => signOut({ callbackUrl: '/login' })}
-          className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-rose-600 hover:bg-rose-50 transition"
-        >
-          <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
-            <path strokeLinecap="round" strokeLinejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
-          </svg>
-          {t('logout')}
-        </button>
+      <div className="border-t border-white/10 p-3">
+        <div className="flex items-center gap-3 px-3 py-2">
+          <span aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-600 text-sm font-semibold text-white">{name.trim().charAt(0).toUpperCase()}</span>
+          <span className="min-w-0">
+            <span className="block truncate text-sm font-medium text-white" dir="auto">{name}</span>
+            <span className="block text-xs text-brand-200">{isAdmin ? 'Admin' : 'Staff'}</span>
+          </span>
+        </div>
+        <div className="mt-1 grid grid-cols-2 gap-1">
+          <button onClick={() => setLang(lang === 'fr' ? 'ar' : 'fr')} className="rounded-xl px-2 py-2 text-sm font-medium text-brand-200 transition hover:bg-white/10 hover:text-white">
+            {lang === 'fr' ? 'العربية' : 'Français'}
+          </button>
+          <button onClick={() => signOut({ callbackUrl: '/login' })} className="rounded-xl px-2 py-2 text-sm font-medium text-brand-200 transition hover:bg-white/10 hover:text-white">
+            {t('logout')}
+          </button>
+        </div>
       </div>
     </div>
   )

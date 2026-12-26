@@ -1,7 +1,8 @@
 'use client'
 
 import { useI18n } from '@/lib/i18n'
-import { useMemo, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+
 export function Modal({
   open,
   onClose,
@@ -15,17 +16,34 @@ export function Modal({
   children: React.ReactNode
   wide?: boolean
 }) {
+  const panel = useRef<HTMLDivElement>(null)
+  const close = useRef(onClose)
+  useEffect(() => { close.current = onClose })
+  // Escape closes, the focus enters the window and returns where it was.
+  useEffect(() => {
+    if (!open) return
+    const before = document.activeElement as HTMLElement | null
+    if (!panel.current?.contains(before)) panel.current?.focus()
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close.current() }
+    document.addEventListener('keydown', onKey)
+    return () => { document.removeEventListener('keydown', onKey); before?.focus() }
+  }, [open])
   if (!open) return null
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
       <div
-        className="absolute inset-0 bg-slate-900/50 backdrop-blur-sm"
+        className="backdrop-enter absolute inset-0 bg-brand-950/50 backdrop-blur-sm"
         onClick={onClose}
       />
       <div
-        className={`modal-enter relative w-full ${wide ? 'sm:max-w-3xl' : 'sm:max-w-lg'} max-h-[92vh] overflow-y-auto rounded-t-2xl sm:rounded-2xl bg-white shadow-2xl`}
+        ref={panel}
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        tabIndex={-1}
+        className={`modal-enter relative w-full outline-none ${wide ? 'sm:max-w-3xl' : 'sm:max-w-lg'} max-h-[92vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-white shadow-2xl`}
       >
-        <div className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-200 bg-white px-5 py-4 rounded-t-2xl">
+        <div className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-200 bg-white/90 px-5 py-4 backdrop-blur">
           <h3 className="text-base font-semibold text-slate-900">{title}</h3>
           <button
             onClick={onClose}
@@ -60,7 +78,7 @@ export function ConfirmDialog({
   if (!open) return null
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-slate-900/50 backdrop-blur-sm" onClick={onClose} />
+      <div className="backdrop-enter absolute inset-0 bg-brand-950/50 backdrop-blur-sm" onClick={onClose} />
       <div className="modal-enter relative w-full max-w-sm rounded-2xl bg-white p-6 shadow-2xl">
         <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-rose-100">
           <svg className="h-6 w-6 text-rose-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -97,12 +115,114 @@ export function Spinner({ className = 'h-5 w-5' }: { className?: string }) {
   )
 }
 
-export function LoadingScreen({ label = 'Chargement...' }: { label?: string }) {
+/** The shape of what is coming, instead of a spinner. */
+export function LoadingScreen() {
+  const { t } = useI18n()
   return (
-    <div className="flex flex-col items-center justify-center py-16 text-slate-400">
-      <Spinner className="h-8 w-8 text-indigo-500" />
-      <p className="mt-3 text-sm">{label}</p>
+    <div role="status" className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5">
+      <span className="sr-only">{t('loading')}</span>
+      {[92, 78, 86, 64, 72].map((w) => (
+        <div key={w} className="flex items-center gap-4">
+          <div className="skeleton h-10 w-10 shrink-0 rounded-xl" />
+          <div className="skeleton h-4 rounded-full" style={{ width: `${w}%` }} />
+        </div>
+      ))}
     </div>
+  )
+}
+
+const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+/** Counts up to the value when it appears or changes. The markup always holds the real value. */
+export function CountUp({ value, format, className }: { value: number; format: (n: number) => string; className?: string }) {
+  const el = useRef<HTMLSpanElement>(null)
+  const shown = useRef(0)
+  useLayoutEffect(() => {
+    const node = el.current
+    if (!node) return
+    const from = shown.current
+    if (from === value || reducedMotion()) { shown.current = value; node.textContent = format(value); return }
+    const start = performance.now()
+    const whole = Number.isInteger(value)
+    let frame = 0
+    const step = (now: number) => {
+      const p = Math.min(1, (now - start) / 700)
+      const n = from + (value - from) * (1 - (1 - p) ** 4)
+      shown.current = p === 1 ? value : n
+      node.textContent = format(p === 1 ? value : whole ? Math.round(n) : n)
+      if (p < 1) frame = requestAnimationFrame(step)
+    }
+    step(start)
+    frame = requestAnimationFrame(step)
+    // A background tab pauses frames: the real value must still be there.
+    const done = setTimeout(() => { cancelAnimationFrame(frame); shown.current = value; node.textContent = format(value) }, 900)
+    return () => { cancelAnimationFrame(frame); clearTimeout(done) }
+  }, [value, format])
+  return <span ref={el} className={className}>{format(value)}</span>
+}
+
+/** Moves `marker` over the child of `box` that has data-active. */
+export function useSlidingMarker(active: string) {
+  const box = useRef<HTMLDivElement>(null)
+  const marker = useRef<HTMLSpanElement>(null)
+  useLayoutEffect(() => {
+    const parent = box.current
+    const mark = marker.current
+    if (!parent || !mark) return
+    const place = () => {
+      const target = parent.querySelector<HTMLElement>('[data-active="true"]')
+      mark.style.opacity = target?.offsetWidth ? '1' : '0'
+      if (!target?.offsetWidth) return
+      Object.assign(mark.style, { left: `${target.offsetLeft}px`, top: `${target.offsetTop}px`, width: `${target.offsetWidth}px`, height: `${target.offsetHeight}px` })
+      // The first placement is immediate; only later moves slide.
+      requestAnimationFrame(() => { mark.dataset.ready = 'true' })
+    }
+    place()
+    const observer = new ResizeObserver(place)
+    observer.observe(parent)
+    for (const child of parent.children) observer.observe(child)
+    // Switching to Arabic mirrors the row without resizing anything.
+    const direction = new MutationObserver(place)
+    direction.observe(document.documentElement, { attributes: true, attributeFilter: ['dir'] })
+    return () => {
+      observer.disconnect()
+      direction.disconnect()
+    }
+  }, [active])
+  return { box, marker }
+}
+
+export function Segmented<T extends string>({ options, value, onChange, dark }: { options: { value: T; label: string }[]; value: T; onChange: (v: T) => void; dark?: boolean }) {
+  const { box, marker } = useSlidingMarker(value + options.map((o) => o.label).join())
+  return (
+    <div ref={box} className={`relative inline-flex max-w-full overflow-x-auto rounded-2xl p-1 ${dark ? 'bg-white/10' : 'border border-slate-200 bg-white'}`}>
+      <span ref={marker} aria-hidden="true" className={`slide absolute rounded-xl ${dark ? 'bg-white' : 'bg-brand-600'}`} />
+      {options.map((o) => (
+        <button
+          key={o.value}
+          type="button"
+          data-active={value === o.value}
+          aria-pressed={value === o.value}
+          onClick={() => onChange(o.value)}
+          className={`relative shrink-0 whitespace-nowrap rounded-xl px-4 py-2 text-sm font-medium transition-colors duration-200 ${
+            value === o.value ? (dark ? 'text-brand-900' : 'text-white') : dark ? 'text-brand-100 hover:text-white' : 'text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+/** Units in stock, with a lamp: green, orange when few are left, red when none. */
+export function StockLevel({ quantity }: { quantity: number }) {
+  const lamp = quantity <= 0 ? 'bg-rose-500' : quantity <= 5 ? 'bg-amber-500' : 'bg-emerald-500'
+  return (
+    <span className="inline-flex items-center gap-2 text-sm font-semibold tabular-nums text-slate-900">
+      <span aria-hidden="true" className={`h-2 w-2 rounded-full ${lamp}`} />
+      {quantity}
+    </span>
   )
 }
 
@@ -122,11 +242,11 @@ export function StatusBadge({ status, t }: { status: string; t: (k: string) => s
     PAID: 'bg-emerald-100 text-emerald-700',
     PARTIALLY_PAID: 'bg-amber-100 text-amber-700',
     UNPAID: 'bg-rose-100 text-rose-700',
-    COMPLETED: 'bg-indigo-100 text-indigo-700',
+    COMPLETED: 'bg-brand-100 text-brand-700',
   }
   return (
     <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${styles[status] || 'bg-slate-100 text-slate-600'}`}>
-      {t(status)}
+      {t({ PAID: 'paid', PARTIALLY_PAID: 'partiallyPaid', UNPAID: 'unpaid' }[status] ?? status)}
     </span>
   )
 }
@@ -176,14 +296,14 @@ export function SearchInput({
 }) {
   return (
     <div className="relative flex-1 min-w-[180px]">
-      <svg className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+      <svg className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
         <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-4.35-4.35M17 10a7 7 0 11-14 0 7 7 0 0114 0z" />
       </svg>
       <input
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
-        className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-9 pr-3 text-sm text-slate-700 placeholder:text-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 outline-none transition"
+        className="w-full rounded-xl border border-slate-200 bg-white py-2.5 ps-9 pe-3 text-sm text-slate-700 placeholder:text-slate-400 focus:border-brand-500 focus:ring-2 focus:ring-brand-100 outline-none transition"
       />
     </div>
   )
@@ -232,7 +352,7 @@ export function Input({
         dir={dir}
         placeholder={placeholder}
         onChange={(e) => onChange?.(e.target.value)}
-        className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700 placeholder:text-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 outline-none disabled:bg-slate-50 disabled:text-slate-500 transition"
+        className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700 placeholder:text-slate-400 focus:border-brand-500 focus:ring-2 focus:ring-brand-100 outline-none disabled:bg-slate-50 disabled:text-slate-500 transition"
       />
       {hint && <p className="mt-1 text-xs text-slate-400">{hint}</p>}
     </div>
@@ -261,7 +381,7 @@ export function Select({
         value={value}
         disabled={disabled}
         onChange={(e) => onChange(e.target.value)}
-        className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 outline-none disabled:bg-slate-50 transition"
+        className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700 focus:border-brand-500 focus:ring-2 focus:ring-brand-100 outline-none disabled:bg-slate-50 transition"
       >
         {children}
       </select>
@@ -319,7 +439,7 @@ export function ProductPicker({
         onFocus={() => setOpen(true)}
         onBlur={() => setTimeout(() => setOpen(false), 150)}
         placeholder={t('searchByNameSku')}
-        className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700 placeholder:text-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 outline-none transition"
+        className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700 placeholder:text-slate-400 focus:border-brand-500 focus:ring-2 focus:ring-brand-100 outline-none transition"
       />
       {open && (
         <div className="absolute z-20 mt-1 max-h-56 w-full overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-lg">
@@ -336,7 +456,7 @@ export function ProductPicker({
                   setQuery('')
                   setOpen(false)
                 }}
-                className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm transition hover:bg-slate-50"
+                className="flex w-full items-center justify-between gap-2 px-3 py-2 text-start text-sm transition hover:bg-slate-50"
               >
                 <span className="min-w-0 truncate text-slate-800">
                   {p.name}
@@ -376,7 +496,7 @@ export function Button({
   loading?: boolean
 }) {
   const styles = {
-    primary: 'bg-indigo-600 text-white hover:bg-indigo-700 shadow-sm',
+    primary: 'bg-brand-600 text-white hover:bg-brand-700 shadow-sm',
     secondary: 'border border-slate-200 text-slate-700 hover:bg-slate-50 bg-white',
     danger: 'bg-rose-600 text-white hover:bg-rose-700 shadow-sm',
     ghost: 'text-slate-600 hover:bg-slate-100',
@@ -386,7 +506,7 @@ export function Button({
       type={type}
       onClick={onClick}
       disabled={disabled || loading}
-      className={`inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-medium transition disabled:opacity-50 ${styles[variant]} ${className}`}
+      className={`inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-medium transition duration-150 active:scale-[.97] disabled:opacity-50 disabled:active:scale-100 ${styles[variant]} ${className}`}
     >
       {loading && <Spinner className="h-4 w-4" />}
       {children}

@@ -125,13 +125,13 @@ export default function UsersManager({ currentUserId }: { currentUserId: string 
           <div className="overflow-x-auto">
             <table className="w-full min-w-[650px] text-sm">
               <thead>
-                <tr className="border-b border-slate-200 bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
+                <tr className="border-b border-slate-200 bg-slate-50 text-start text-xs font-medium text-slate-500">
                   <th className="px-4 py-3">{t('name')}</th>
                   <th className="px-4 py-3">{t('email')}</th>
                   <th className="px-4 py-3">{t('role')}</th>
                   <th className="px-4 py-3">{t('status')}</th>
                   <th className="px-4 py-3">{t('created')}</th>
-                  <th className="px-4 py-3 text-right">{t('actions')}</th>
+                  <th className="px-4 py-3 text-end">{t('actions')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -139,7 +139,7 @@ export default function UsersManager({ currentUserId }: { currentUserId: string 
                   <tr key={u.id} className="hover:bg-slate-50 transition">
                     <td className="px-4 py-3 font-medium text-slate-900">
                       {u.name}
-                      {u.id === currentUserId && <span className="ml-2 text-xs text-indigo-500">(vous)</span>}
+                      {u.id === currentUserId && <span className="ms-2 text-xs text-brand-500">(vous)</span>}
                     </td>
                     <td className="px-4 py-3 text-slate-500" dir="ltr">{u.email}</td>
                     <td className="px-4 py-3">
@@ -155,7 +155,7 @@ export default function UsersManager({ currentUserId }: { currentUserId: string 
                     <td className="px-4 py-3 text-slate-500">{formatDateTime(u.createdAt)}</td>
                     <td className="px-4 py-3">
                       <div className="flex justify-end gap-1">
-                        <button onClick={() => openEdit(u)} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-indigo-600 transition" title={t('edit')}>
+                        <button onClick={() => openEdit(u)} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-brand-600 transition" title={t('edit')}>
                           <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.7}>
                             <path strokeLinecap="round" strokeLinejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
                           </svg>
@@ -194,7 +194,7 @@ export default function UsersManager({ currentUserId }: { currentUserId: string 
             <option value="ADMIN">{t('admin')}</option>
           </Select>
           <label className="flex items-center gap-2 text-sm text-slate-700">
-            <input type="checkbox" checked={form.active} onChange={(e) => setForm((f) => ({ ...f, active: e.target.checked }))} className="h-4 w-4 rounded border-slate-300 text-indigo-600" />
+            <input type="checkbox" checked={form.active} onChange={(e) => setForm((f) => ({ ...f, active: e.target.checked }))} className="h-4 w-4 rounded border-slate-300 text-brand-600" />
             {t('active')}
           </label>
           <div className="flex justify-end gap-3 pt-2">

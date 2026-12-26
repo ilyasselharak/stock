@@ -95,7 +95,7 @@ function ProductSearch({
         onFocus={() => setOpen(true)}
         onBlur={() => setTimeout(() => setOpen(false), 150)}
         placeholder={t('searchByNameSku')}
-        className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700 placeholder:text-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 outline-none transition"
+        className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700 placeholder:text-slate-400 focus:border-brand-500 focus:ring-2 focus:ring-brand-100 outline-none transition"
       />
       {open && (
         <div className="absolute z-20 mt-1 max-h-56 w-full overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-lg">
@@ -112,7 +112,7 @@ function ProductSearch({
                   setQuery('')
                   setOpen(false)
                 }}
-                className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm transition hover:bg-slate-50"
+                className="flex w-full items-center justify-between gap-2 px-3 py-2 text-start text-sm transition hover:bg-slate-50"
               >
                 <span className="min-w-0 truncate text-slate-800">
                   {p.name}
@@ -166,7 +166,7 @@ function CustomerSearch({
         onFocus={() => setOpen(true)}
         onBlur={() => setTimeout(() => setOpen(false), 150)}
         placeholder={t('searchCustomers')}
-        className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700 placeholder:text-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 outline-none transition"
+        className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700 placeholder:text-slate-400 focus:border-brand-500 focus:ring-2 focus:ring-brand-100 outline-none transition"
       />
       {open && (
         <div className="absolute z-30 mt-1 max-h-56 w-full overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-lg">
@@ -183,7 +183,7 @@ function CustomerSearch({
                   setQuery('')
                   setOpen(false)
                 }}
-                className={`flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm transition hover:bg-slate-50 ${c.id === value ? 'bg-indigo-50' : ''}`}
+                className={`flex w-full items-center justify-between gap-2 px-3 py-2 text-start text-sm transition hover:bg-slate-50 ${c.id === value ? 'bg-brand-50' : ''}`}
               >
                 <span className="min-w-0 truncate text-slate-800">{c.fullName}</span>
                 <span className="shrink-0 text-xs text-slate-500" dir="ltr">{c.phone}</span>
@@ -482,16 +482,15 @@ export default function PaymentsManager({ isAdmin }: { isAdmin: boolean }) {
           <div className="overflow-x-auto">
             <table className="w-full min-w-[900px] text-sm">
               <thead>
-                <tr className="border-b border-slate-200 bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
-                  <th className="px-4 py-3">{t('customer')}</th>
-                  <th className="px-4 py-3">{t('productName')}</th>
-                  <th className="px-4 py-3">{t('totalPrice')}</th>
-                  <th className="px-4 py-3">{t('amountPaid')}</th>
-                  <th className="px-4 py-3">{t('remaining')}</th>
-                  <th className="px-4 py-3">{t('monthlyAmount')}</th>
-                  <th className="px-4 py-3">{t('numberOfPayments')}</th>
-                  <th className="px-4 py-3">{t('status')}</th>
-                  <th className="px-4 py-3 text-right">{t('actions')}</th>
+                <tr className="border-b border-slate-200 bg-slate-50 text-start text-xs font-medium text-slate-500">
+                  <th className="px-3 py-3">{t('customer')}</th>
+                  <th className="px-3 py-3">{t('productName')}</th>
+                  <th className="px-3 py-3">{t('totalPrice')}</th>
+                  <th className="px-3 py-3">{t('amountPaid')}</th>
+                  <th className="px-3 py-3">{t('remaining')}</th>
+                  <th className="px-3 py-3">{t('monthlyAmount')}</th>
+                  <th className="px-3 py-3">{t('status')}</th>
+                  <th className="bg-slate-50 px-3 py-3 text-end md:sticky md:end-0">{t('actions')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -499,28 +498,30 @@ export default function PaymentsManager({ isAdmin }: { isAdmin: boolean }) {
                   const remaining = cs.reversedAt ? 0 : cs.totalPrice - cs.amountPaid
                   return (
                     <tr key={cs.id} className="hover:bg-slate-50 transition">
-                      <td className="px-4 py-3">
+                      <td className="px-3 py-3">
                         <p className="font-medium text-slate-900">{cs.customer.fullName}</p>
                         <p className="text-xs text-slate-400" dir="ltr">{cs.customer.phone}</p>
                       </td>
-                      <td className="px-4 py-3 text-slate-700">{cs.productName}</td>
-                      <td className="px-4 py-3 font-medium text-slate-900">{formatMoney(cs.totalPrice)}</td>
-                      <td className="px-4 py-3 text-emerald-600">{formatMoney(cs.amountPaid)}</td>
-                      <td className={`px-4 py-3 font-semibold ${remaining > 0 ? 'text-rose-600' : 'text-slate-500'}`}>
+                      <td className="px-3 py-3 text-slate-700">{cs.productName}</td>
+                      <td className="px-3 py-3 font-medium text-slate-900">{formatMoney(cs.totalPrice)}</td>
+                      <td className="px-3 py-3 text-emerald-700">
+                        <span className="whitespace-nowrap">{formatMoney(cs.amountPaid)}</span>
+                        <p className="whitespace-nowrap text-xs text-slate-500">{numberOfPayments(cs)} {t('paymentsUnit')}</p>
+                      </td>
+                      <td className={`px-3 py-3 font-semibold ${remaining > 0 ? 'text-rose-600' : 'text-slate-500'}`}>
                         {formatMoney(remaining)}
                       </td>
-                      <td className="px-4 py-3 text-slate-600">
+                      <td className="px-3 py-3 text-slate-600">
                         {formatMoney(cs.monthlyAmount)}
-                        {cs.schedule?.nextDueDate && <p className="whitespace-nowrap text-xs text-slate-400">{t('nextPayment')} : {formatDate(cs.schedule.nextDueDate)}</p>}
+                        {cs.schedule?.nextDueDate && <p className="text-xs text-slate-400">{t('nextPayment')} : <span className="whitespace-nowrap">{formatDate(cs.schedule.nextDueDate)}</span></p>}
                         {!!cs.schedule?.overdueAmount && <p className="whitespace-nowrap text-xs font-medium text-rose-600">{t('due_LATE')} : {formatMoney(cs.schedule.overdueAmount)}</p>}
                       </td>
-                      <td className="px-4 py-3 text-slate-600">{numberOfPayments(cs)}</td>
-                      <td className="px-4 py-3">{cs.reversedAt ? <span className="inline-flex rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-600">{t('reversed')}</span> : <StatusBadge status={cs.status} t={t} />}</td>
-                      <td className="px-4 py-3 text-right">
+                      <td className="px-3 py-3">{cs.reversedAt ? <span className="inline-flex rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-600">{t('reversed')}</span> : <StatusBadge status={cs.status} t={t} />}</td>
+                      <td className="bg-white px-3 py-3 text-end md:sticky md:end-0">
                         <div className="flex justify-end gap-2">
                           <button
                             onClick={() => setDetail(cs)}
-                            className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-indigo-600 transition"
+                            className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-brand-600 transition"
                             title={t('paymentHistory')}
                           >
                             <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.7}>
@@ -531,7 +532,7 @@ export default function PaymentsManager({ isAdmin }: { isAdmin: boolean }) {
                             <button
                               onClick={() => openPay(cs)}
                               disabled={remaining <= 0}
-                              className="rounded-lg bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 disabled:opacity-40 transition"
+                              className="rounded-lg bg-brand-50 px-3 py-1.5 text-xs font-semibold text-brand-700 hover:bg-brand-100 disabled:opacity-40 transition"
                             >
                               {t('recordPayment')}
                             </button>
@@ -573,11 +574,11 @@ export default function PaymentsManager({ isAdmin }: { isAdmin: boolean }) {
               <div className="mt-3 overflow-hidden rounded-xl border border-slate-200">
                 <table className="w-full text-sm">
                   <thead>
-                    <tr className="border-b border-slate-200 bg-slate-50 text-xs uppercase text-slate-500">
-                      <th className="px-3 py-2 text-left">{t('productName')}</th>
-                      <th className="px-3 py-2 text-left">{t('quantity')}</th>
-                      <th className="px-3 py-2 text-left">{t('price')}</th>
-                      <th className="px-3 py-2 text-left">{t('total')}</th>
+                    <tr className="border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-500">
+                      <th className="px-3 py-2 text-start">{t('productName')}</th>
+                      <th className="px-3 py-2 text-start">{t('quantity')}</th>
+                      <th className="px-3 py-2 text-start">{t('price')}</th>
+                      <th className="px-3 py-2 text-start">{t('total')}</th>
                       <th className="px-3 py-2" />
                     </tr>
                   </thead>
@@ -588,7 +589,7 @@ export default function PaymentsManager({ isAdmin }: { isAdmin: boolean }) {
                         <td className="px-3 py-2 text-slate-600">{i.quantity}</td>
                         <td className="px-3 py-2 text-slate-600">{formatMoney(i.price)}</td>
                         <td className="px-3 py-2 font-medium text-slate-800">{formatMoney(i.price * i.quantity)}</td>
-                        <td className="px-3 py-2 text-right">
+                        <td className="px-3 py-2 text-end">
                           <button type="button" onClick={() => removeFromCart(i.productId)} className="rounded p-1 text-slate-400 hover:text-rose-600 transition">
                             <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                               <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
@@ -746,7 +747,7 @@ function DetailModal({
           <div>
             <div className="mb-2 flex items-center justify-between gap-3">
               <p className="text-sm font-semibold text-slate-700">{t('dueDates')}</p>
-              {onEditDates && remaining > 0 && <button type="button" onClick={() => onEditDates(creditSale)} className="text-sm font-medium text-indigo-600 hover:underline">{t('dueDatesChange')}</button>}
+              {onEditDates && remaining > 0 && <button type="button" onClick={() => onEditDates(creditSale)} className="text-sm font-medium text-brand-600 hover:underline">{t('dueDatesChange')}</button>}
             </div>
             {creditSale.schedule.dueDatesSource === 'ESTIMATED' && <p className="mb-2 text-xs text-amber-700">{t('dueDatesEstimated')}</p>}
             <ul className="max-h-60 divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-200 text-sm">
@@ -767,11 +768,11 @@ function DetailModal({
             <div className="overflow-hidden rounded-xl border border-slate-200">
               <table className="w-full text-sm">
                 <thead>
-                  <tr className="border-b border-slate-200 bg-slate-50 text-xs uppercase text-slate-500">
-                    <th className="px-3 py-2 text-left">{t('productName')}</th>
-                    <th className="px-3 py-2 text-left">{t('quantity')}</th>
-                    <th className="px-3 py-2 text-left">{t('price')}</th>
-                    <th className="px-3 py-2 text-left">{t('total')}</th>
+                  <tr className="border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-500">
+                    <th className="px-3 py-2 text-start">{t('productName')}</th>
+                    <th className="px-3 py-2 text-start">{t('quantity')}</th>
+                    <th className="px-3 py-2 text-start">{t('price')}</th>
+                    <th className="px-3 py-2 text-start">{t('total')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -799,26 +800,26 @@ function DetailModal({
             <div className="overflow-hidden rounded-xl border border-slate-200">
               <table className="w-full text-sm">
                 <thead>
-                  <tr className="border-b border-slate-200 bg-slate-50 text-xs uppercase text-slate-500">
-                    <th className="px-3 py-2 text-left">{t('date')}</th>
-                    <th className="px-3 py-2 text-left">{t('amount')}</th>
-                    <th className="px-3 py-2 text-left">{t('remainingBalance')}</th>
-                    <th className="px-3 py-2 text-left">{t('user')}</th>
-                    <th className="px-3 py-2 text-right">{t('actions')}</th>
+                  <tr className="border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-500">
+                    <th className="px-3 py-2 text-start">{t('date')}</th>
+                    <th className="px-3 py-2 text-start">{t('amount')}</th>
+                    <th className="px-3 py-2 text-start">{t('remainingBalance')}</th>
+                    <th className="px-3 py-2 text-start">{t('user')}</th>
+                    <th className="px-3 py-2 text-end">{t('actions')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {creditSale.payments.map((p) => (
                     <tr key={p.id}>
-                      <td className="px-3 py-2 text-slate-500">{formatDateTime(p.date)}</td>
+                      <td className="whitespace-nowrap px-3 py-2 text-slate-500">{formatDateTime(p.date)}</td>
                       <td className={`px-3 py-2 font-medium ${p.amount < 0 ? 'text-rose-600' : 'text-emerald-600'}`}>{formatMoney(p.amount)}</td>
                       <td className="px-3 py-2 text-slate-600">{formatMoney(p.remaining)}</td>
                       <td className="px-3 py-2 text-slate-500">{p.user?.name ?? '—'}</td>
-                      <td className="px-3 py-2 text-right">
+                      <td className="px-3 py-2 text-end">
                         {onEditPayment && !locked(p) && (
                         <button
                           onClick={() => onEditPayment(p)}
-                          className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-indigo-600 transition"
+                          className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-brand-600 transition"
                           title={t('edit')}
                         >
                           <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.7}>
