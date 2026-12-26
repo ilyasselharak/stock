@@ -2,24 +2,73 @@
 
 import { useEffect, useState } from 'react'
 import { Logo } from '@/components/logo'
-import { LoadingScreen } from '@/components/ui'
+import { Button, LoadingScreen } from '@/components/ui'
 import { useI18n } from '@/lib/i18n'
 
 type Found = { name: string; brand: string | null; sku: string; imageUrl: string | null; purchasePrice: number | null; price: number | null; stores: number; warehouse: number }
 type Result = { q: string; products: Found[]; error?: string }
 
+function CodeForm({ onOpen }: { onOpen: () => void }) {
+  const { t } = useI18n()
+  const [code, setCode] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setBusy(true)
+    setError('')
+    try {
+      const res = await fetch('/api/public/product-access', { method: 'POST', body: JSON.stringify({ code }) })
+      if (res.ok) return onOpen()
+      setError(res.status === 429 ? 'codeTooMany' : res.status === 403 ? 'codeWrong' : 'searchFailed')
+    } catch {
+      setError('searchFailed')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <form onSubmit={submit} className="page-enter mx-auto max-w-sm rounded-3xl border border-slate-200 bg-white p-6 shadow-lg shadow-brand-950/10">
+      <label htmlFor="shop-code" className="font-semibold text-slate-900">{t('codeLabel')}</label>
+      <p className="mt-1 text-sm text-slate-500">{t('codeHint')}</p>
+      <input
+        id="shop-code"
+        dir="ltr"
+        inputMode="numeric"
+        autoComplete="off"
+        autoFocus
+        required
+        maxLength={10}
+        value={code}
+        onChange={(e) => setCode(e.target.value)}
+        className="mt-4 w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-center text-2xl font-semibold tracking-[.3em] text-slate-900 outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
+      />
+      {error && <p role="alert" className="shake mt-3 rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-700">{t(error)}</p>}
+      <Button type="submit" loading={busy} className="mt-4 w-full">{t('codeOpen')}</Button>
+    </form>
+  )
+}
+
 export function ProductLookup() {
   const { t, lang, setLang, formatMoney, formatNumber } = useI18n()
   const [query, setQuery] = useState('')
   const [result, setResult] = useState<Result | null>(null)
+  const [locked, setLocked] = useState(false)
   // One letter says too little to filter on.
   const q = query.trim().length < 2 ? '' : query.trim()
 
   useEffect(() => {
+    if (locked) return
     const abort = new AbortController()
     const timer = setTimeout(async () => {
       try {
         const res = await fetch(`/api/public/products?q=${encodeURIComponent(q)}`, { signal: abort.signal })
+        if (res.status === 401) {
+          setResult(null)
+          return setLocked(true)
+        }
         if (!res.ok) return setResult({ q, products: [], error: res.status === 429 ? 'searchTooFast' : 'searchFailed' })
         setResult({ q, ...(await res.json()) })
       } catch {
@@ -30,7 +79,7 @@ export function ProductLookup() {
       clearTimeout(timer)
       abort.abort()
     }
-  }, [q])
+  }, [q, locked])
 
   return (
     <div className="flex-1">
@@ -48,6 +97,7 @@ export function ProductLookup() {
       </header>
 
       <main className="mx-auto -mt-8 max-w-4xl px-4 pb-10">
+        {locked ? <CodeForm onOpen={() => setLocked(false)} /> : <>
         <input
           type="search"
           value={query}
@@ -112,6 +162,7 @@ export function ProductLookup() {
             </div>
           )}
         </div>
+        </>}
       </main>
     </div>
   )

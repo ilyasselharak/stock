@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 
 // /api/stock/sync checks its own auth (admin session or CRON_SECRET) so the scheduler can reach it
 // /api/public/stock-* check their own auth (STOCK_SHARE_KEY) so other apps can read stock levels
-// /product and /api/public/products are open to anyone (exact match: /products needs a login)
+// /product needs no account; its data asks for the shop's code (exact match: /products needs a login)
 // /api/mcp and /api/oauth/* check their own tokens; /oauth/authorize redirects to the login itself
 // (keeping the request to come back to); /.well-known/oauth-* is public discovery metadata
 // /api/password-reset is for people who cannot sign in; it needs a code read in the database

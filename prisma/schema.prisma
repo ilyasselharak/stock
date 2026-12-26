@@ -436,6 +436,13 @@ model PasswordReset {
   expiresAt DateTime
 }
 
+// The code that opens the /product page. One document, written from the settings page.
+model ProductPageCode {
+  id        String   @id @map("_id")
+  code      String
+  updatedAt DateTime
+}
+
 model McpRateLimit {
   id        String   @id @map("_id")
   count     Int

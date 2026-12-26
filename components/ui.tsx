@@ -66,12 +66,14 @@ export function ConfirmDialog({
   onClose,
   onConfirm,
   message,
+  confirmLabel,
   loading,
 }: {
   open: boolean
   onClose: () => void
   onConfirm: () => void
   message: string
+  confirmLabel?: string
   loading?: boolean
 }) {
   const { t } = useI18n()
@@ -98,7 +100,7 @@ export function ConfirmDialog({
             disabled={loading}
             className="rounded-xl bg-rose-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-rose-700 disabled:opacity-50 transition"
           >
-            {loading ? '...' : t('delete')}
+            {loading ? '...' : confirmLabel ?? t('delete')}
           </button>
         </div>
       </div>

@@ -17,6 +17,7 @@ The server decides what is allowed. Nothing relies on the assistant following in
 - Older versions of `prisma/seed.ts` contained passwords, which remain readable in the repository's history. They are refused at sign-in. Change them before deploying (see [MCP_SETUP.md](MCP_SETUP.md)).
 - **Mot de passe oublié** creates a code that is never sent: it is read in the database, collection `PasswordReset`. Anyone who can read that collection can take over an account, so limit who has access to the database. A code works once, for 30 minutes. The page does not say whether an account exists.
 - Changing a password disconnects that user's assistants.
+- `/product` shows every product's purchase price, last selling price and stock without an account, on devices where the shop's six-digit code was typed. An admin creates and changes the code in Paramètres; until then the page is closed, and changing it closes the page on every device. 10 tries per address every 15 minutes, 200 in all every hour.
 - `prisma/seed.ts` now takes the first admin's email and password from the environment.
 
 ## OAuth

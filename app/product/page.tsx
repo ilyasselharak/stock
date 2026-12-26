@@ -7,7 +7,7 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 }
 
-// Open to anyone, without login.
+// Without login. The products only load on a device where the shop's code was typed.
 export default function ProductPage() {
   return <ProductLookup />
 }
