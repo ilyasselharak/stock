@@ -5,7 +5,7 @@ import { Logo } from '@/components/logo'
 import { LoadingScreen } from '@/components/ui'
 import { useI18n } from '@/lib/i18n'
 
-type Found = { name: string; brand: string | null; sku: string; imageUrl: string | null; price: number | null; stores: number; warehouse: number }
+type Found = { name: string; brand: string | null; sku: string; imageUrl: string | null; purchasePrice: number | null; price: number | null; stores: number; warehouse: number }
 type Result = { q: string; products: Found[]; error?: string }
 
 export function ProductLookup() {
@@ -58,8 +58,7 @@ export function ProductLookup() {
           className="w-full rounded-2xl border border-slate-200 bg-white px-5 py-4 text-base text-slate-900 shadow-lg shadow-brand-950/10 outline-none transition placeholder:text-slate-400 focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
         />
 
-        <p className="mt-4 px-1 text-xs text-slate-500">{t('priceNote')}</p>
-        <div className="mt-2">
+        <div className="mt-4">
           {!result ? (
             <LoadingScreen />
           ) : result.error ? (
@@ -72,7 +71,8 @@ export function ProductLookup() {
                 <thead className="bg-slate-50 text-xs font-medium text-slate-500">
                   <tr>
                     <th className="py-3 pe-2 ps-4 sm:ps-6">{t('productName')} ({formatNumber(result.products.length)})</th>
-                    <th className="hidden px-2 py-3 sm:table-cell">{t('price')}</th>
+                    <th className="hidden px-2 py-3 sm:table-cell">{t('basePrice')}</th>
+                    <th className="hidden px-2 py-3 sm:table-cell">{t('lastSoldPrice')}</th>
                     <th className="px-2 py-3 text-center">{t('stores')}</th>
                     <th className="py-3 pe-3 ps-2 text-center sm:pe-6">{t('warehouse')}</th>
                   </tr>
@@ -87,12 +87,21 @@ export function ProductLookup() {
                           <div className="min-w-0 [overflow-wrap:anywhere]">
                             <p className="font-medium text-slate-900"><bdi>{p.name}</bdi></p>
                             <p className="text-xs text-slate-500"><bdi>{[p.brand, p.sku].filter(Boolean).join(' · ')}</bdi></p>
-                            {/* On a phone the price goes under the name, which needs the width. */}
-                            {p.price !== null && <p className="mt-1 font-semibold text-slate-900 sm:hidden"><bdi>{formatMoney(p.price)}</bdi></p>}
+                            {/* On a phone the prices go under the name, which needs the width. */}
+                            <dl className="mt-1.5 text-xs text-slate-500 sm:hidden">
+                              {([['basePrice', p.purchasePrice], ['lastSoldPrice', p.price]] as const).map(([label, value]) => value !== null && (
+                                <div key={label} className="flex flex-wrap items-baseline gap-x-1.5">
+                                  <dt>{t(label)}</dt>
+                                  <dd className="text-sm font-semibold text-slate-900"><bdi>{formatMoney(value)}</bdi></dd>
+                                </div>
+                              ))}
+                            </dl>
                           </div>
                         </div>
                       </td>
-                      <td className="hidden whitespace-nowrap px-2 py-3 font-semibold text-slate-900 sm:table-cell"><bdi>{p.price === null ? '—' : formatMoney(p.price)}</bdi></td>
+                      {[p.purchasePrice, p.price].map((n, i) => (
+                        <td key={i} className="hidden whitespace-nowrap px-2 py-3 font-semibold text-slate-900 sm:table-cell"><bdi>{n === null ? '—' : formatMoney(n)}</bdi></td>
+                      ))}
                       {[p.stores, p.warehouse].map((n, i) => (
                         <td key={i} className={`px-2 py-3 text-center text-base tabular-nums ${n > 0 ? 'font-semibold text-slate-900' : 'text-slate-400'}`}>{formatNumber(n)}</td>
                       ))}
