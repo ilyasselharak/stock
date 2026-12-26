@@ -18,7 +18,6 @@ it('gives the last cash price and the stock of each place, and nothing else', as
   const res = await search('refrigerateur')
   expect(await res.json()).toEqual({
     products: [{ name: 'Samsung Réfrigérateur 384L', brand: 'Samsung', sku: 'RT38', imageUrl: null, price: 5200, stores: 5, warehouse: 4 }],
-    more: false,
   })
   const unsold = await (await search('IT-45')).text()
   expect(JSON.parse(unsold).products[0].price).toBeNull()
@@ -26,12 +25,11 @@ it('gives the last cash price and the stock of each place, and nothing else', as
   expect((await (await search('تلاجة')).json()).products[0].sku).toBe('RT38')
 })
 
-it('does not hand over the whole catalog, and limits each visitor', async () => {
+it('lists every product without a search, and limits each visitor', async () => {
   for (let i = 0; i < 25; i++) await createProduct({ name: `Four ${i}`, brand: 'Itimat' })
-  expect((await search('')).status).toBe(400)
-  const body = await (await search('four')).json()
-  expect(body.products).toHaveLength(20)
-  expect(body.more).toBe(true)
+  const { products } = await (await search('')).json()
+  expect(products).toHaveLength(25)
+  expect(Object.keys(products[0]).sort()).toEqual(['brand', 'imageUrl', 'name', 'price', 'sku', 'stores', 'warehouse'])
   const statuses = await Promise.all(Array.from({ length: 125 }, () => search('four', '2.2.2.2').then((r) => r.status)))
   expect(statuses).toContain(429)
   expect((await search('four', '3.3.3.3')).status).toBe(200)
